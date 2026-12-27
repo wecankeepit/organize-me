@@ -1,0 +1,665 @@
+/** The page: the gallery, one map to explore, and what is inside a chosen box. */
+(() => {
+  const E = Engine;
+  const $ = (id) => document.getElementById(id);
+  const about = JSON.parse($("about").textContent);
+  const nf = new Intl.NumberFormat("en-US");
+  const SIZES = { size: "Bytes", files: "Number of files", keep: "Hard to replace" };
+  const SIZE_SAYS = {
+    size: "A bigger box holds more bytes",
+    files: "A bigger box holds more files",
+    keep: "A bigger box holds more that only you have: files you could get again count nothing, unsure ones count half, and copies share one count",
+  };
+  const LEVELS = { when: ["year", "month"], kind: ["kind", "file type"] };
+  const HUES = { light: ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"], dark: ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#0aac23", "#9887ef", "#eb6263"] };
+
+  /** Makes an element. Text is always set as text, because names of files can hold anything. */
+  function el(tag, props = {}, ...kids) {
+    const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(props)) {
+      if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+      else if (k === "class") e.className = v;
+      else if (v === true) e.setAttribute(k, "");
+      else if (v !== false && v != null) e.setAttribute(k, v);
+    }
+    e.append(...kids.filter((k) => k != null));
+    return e;
+  }
+
+  // ---------- the data ----------
+
+  const data = { n: about.files, facet: {} };
+  let names = null;
+
+  async function unpack(id) {
+    const block = $(id);
+    const text = block.textContent;
+    block.remove();
+    const bytes = Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
+    return new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+  }
+  const text = async (id) => new TextDecoder().decode(await unpack(id));
+
+  async function load() {
+    data.size = new Float64Array(await unpack("size"));
+    data.day = new Int32Array(await unpack("day"));
+    data.whose = new Uint8Array(await unpack("whose"));
+    data.bundled = new Uint8Array(await unpack("bundled"));
+    data.copies = new Uint16Array(await unpack("copies"));
+    data.sets = new Uint32Array(await unpack("sets"));
+    data.rank = new Uint16Array(await unpack("rank"));
+    const arrays = { Uint8Array, Uint16Array, Uint32Array };
+    for (const f of about.facets) {
+      const { names, parents } = JSON.parse(await text(`values-${f.id}`));
+      data.facet[f.id] = E.prepareFacet({ ...f, label: f.name, names, parent: parents, code: new arrays[f.array](await unpack(`code-${f.id}`)) });
+    }
+  }
+  /** File names are unpacked only when something first shows them. */
+  let namesComing = null;
+  const needNames = () => (namesComing ??= text("names").then((t) => (names = t.split("\n"))));
+
+  // ---------- words ----------
+
+  const files = (n) => `${nf.format(n)} ${n === 1 ? "file" : "files"}`;
+  function bytes(n) {
+    const units = ["bytes", "KB", "MB", "GB", "TB"];
+    let i = 0;
+    while (n >= 1000 && i < 4) {
+      n /= 1000;
+      i++;
+    }
+    return `${i && n < 10 ? n.toFixed(1) : nf.format(Math.round(n))} ${units[i]}`;
+  }
+  const year = (day) => new Date(day * 864e5).getUTCFullYear();
+  const years = (g) => (g.from > g.to ? "no dates" : year(g.from) === year(g.to) ? String(year(g.from)) : `${year(g.from)} to ${year(g.to)}`);
+  /** Text as the search compares it: without capitals or accents, however the computer stored them. */
+  const plain = (s) => (/^[\x00-\x7f]*$/.test(s) ? s : s.normalize("NFKD").replace(/\p{M}/gu, "")).toLowerCase();
+  const percent = (x) => (x > 0 && x < 0.01 ? "under 1%" : x < 1 && x > 0.99 ? "99%" : `${Math.round(x * 100)}%`);
+  const amount = (g) => (state.size === "files" ? files(g.files) : bytes(g.bytes));
+
+  function label(g) {
+    if (g.row != null) return names ? names[g.row] : "…";
+    if (g.more) return `${nf.format(g.more.length)} more`;
+    const f = data.facet[g.f];
+    if (g.v === E.NONE) return g.f === "when" ? "No date" : `No ${f.label.toLowerCase()} found`;
+    return g.only ? `${f.names[g.v]}, on its own` : f.names[g.v];
+  }
+  function stepLabel(s) {
+    const f = data.facet[s.f];
+    if (s.not) return "Smaller groups";
+    if (s.v === E.NONE) return s.f === "when" ? "No date" : `No ${f.label.toLowerCase()} found`;
+    return s.only && f.parent.includes(s.v) ? `${f.names[s.v]}, on its own` : f.names[s.v];
+  }
+  const chain = (g) => {
+    const out = [];
+    for (; g.up; g = g.up) out.unshift(g);
+    return out;
+  };
+
+  // ---------- state, kept in the page's address ----------
+
+  const state = { map: -1, path: null, size: "size", zoom: [], theirs: false, once: true, find: "" };
+
+  function address() {
+    const p = new URLSearchParams();
+    if (!state.once) p.set("copies", "all");
+    if (!state.path) return `#${p}`;
+    p.set("group", state.path.map((s) => `${s.f}:${s.d}`).join(","));
+    p.set("size", state.size);
+    if (state.map >= 0) p.set("map", state.map);
+    if (state.zoom.length) {
+      const named = (f, v) => E.valuePath(data.facet[f], v);
+      p.set("in", JSON.stringify(state.zoom.map((s) => (s.not ? { f: s.f, d: s.d, not: s.not.map((v) => named(s.f, v)) } : { f: s.f, v: named(s.f, s.v), only: s.only }))));
+    }
+    return `#${p}`;
+  }
+  function readAddress() {
+    const p = new URLSearchParams(location.hash.slice(1));
+    state.path = null;
+    state.zoom = [];
+    state.map = -1;
+    state.once = p.get("copies") !== "all";
+    $("once").checked = state.once;
+    $("theirs").checked = state.theirs; // a browser may restore old ticks on a reload
+    if (!p.get("group")) return;
+    state.path = [];
+    for (const part of p.get("group").split(",")) {
+      const [f, d] = part.split(":");
+      if (data.facet[f] && !state.path.some((s) => s.f === f)) state.path.push({ f, d: Math.max(1, Math.min(data.facet[f].max, Number(d) || 1)) });
+    }
+    if (!state.path.length) return void (state.path = null); // made with facets this map no longer has
+    state.size = SIZES[p.get("size")] ? p.get("size") : "size";
+    const map = Number(p.get("map") ?? -1);
+    state.map = about.maps[map] ? map : -1;
+    try {
+      for (const s of JSON.parse(p.get("in") ?? "[]")) {
+        const f = data.facet[s.f];
+        if (s.not) state.zoom.push({ f: s.f, d: s.d, not: s.not.map((v) => E.findValue(f, v)) });
+        else if (E.findValue(f, s.v) >= 0) state.zoom.push({ f: s.f, v: E.findValue(f, s.v), only: s.only });
+      }
+    } catch {
+      state.zoom = []; // a damaged link still opens the whole map
+    }
+  }
+  function go(change, replace = false) {
+    Object.assign(state, change);
+    history[replace ? "replaceState" : "pushState"](null, "", address());
+    show();
+  }
+
+  // ---------- which files count ----------
+
+  let every = null; // the files left by the search and "Include files available elsewhere"
+
+  /**
+   * The files to draw under a path, inside a zoom. Each copy is in a folder of its own, so a map of
+   * today's folders shows them all, whatever the checkbox says.
+   */
+  const byFolder = (path) => !!path?.some((s) => s.f === "where");
+  function filesFor(path, zoom = []) {
+    data.once = state.once && !byFolder(path);
+    const inside = zoom.length ? E.rowsInside(data, zoom, every) : every;
+    return data.once ? E.copiesOnce(data, inside, path ?? []) : inside;
+  }
+
+  function filter() {
+    const keep = new Uint8Array(data.n);
+    for (let i = 0; i < data.n; i++) keep[i] = state.theirs || data.whose[i] !== 2 ? 1 : 0;
+    const find = plain(state.find.trim());
+    if (find) {
+      // A folder or a value that matches brings in everything inside it.
+      const marks = about.facets.filter((f) => f.own || f.id === "where").map((f) => {
+        const { names: all, parent, code } = data.facet[f.id];
+        const hit = new Uint8Array(all.length);
+        for (let v = 1; v < all.length; v++) hit[v] = hit[parent[v]] || plain(all[v]).includes(find) ? 1 : 0;
+        return { hit, code };
+      });
+      for (let i = 0; i < data.n; i++) if (keep[i] && !marks.some((m) => m.hit[m.code[i]]) && !plain(names[i]).includes(find)) keep[i] = 0;
+    }
+    every = keep;
+  }
+
+  /** Why boxes can add up to more than the total: a file whose copies are sorted differently is in each box. */
+  const moreBoxes = (n) => `${files(n)} ${n === 1 ? "is" : "are"} in more than one box, because ${n === 1 ? "its" : "their"} copies are sorted differently`;
+
+  function drawCount() {
+    const drawn = filesFor(state.path);
+    // Each file counts once here, so the total is the same for every map.
+    const keep = data.once ? E.copiesOnce(data, every) : drawn;
+    const find = state.find.trim();
+    let n = 0;
+    let all = 0;
+    let size = 0;
+    let left = 0;
+    for (let i = 0; i < data.n; i++) {
+      if (keep[i]) {
+        n++;
+        size += data.size[i];
+      } else if (data.whose[i] === 2 && !state.theirs && (!data.once || !data.rank[i])) left++;
+      if (every[i]) all++;
+    }
+    const parts = [`${files(n)}, ${bytes(size)}`];
+    if (find) parts[0] += ` with “${find}”`;
+    if (all > n) parts.push(`${nf.format(all - n)} more ${all - n === 1 ? "is a copy" : "are copies"}`);
+    const several = data.once ? E.inMoreBoxes(data, drawn) : 0;
+    if (several) parts.push(moreBoxes(several));
+    else if (state.once && byFolder(state.path) && all) parts.push("Every copy is shown, each in its own folder");
+    if (left && !find) parts.push(`${nf.format(left)} more could be had again elsewhere`);
+    if (about.note) parts.push(about.note);
+    $("count").textContent = `${parts.join(". ")}.`;
+  }
+
+  // ---------- colour ----------
+
+  const dark = matchMedia("(prefers-color-scheme: dark)");
+  const slots = new Map();
+  /** A value keeps its colour in every map: the eight largest values of a level have one, the rest are grey. */
+  function hue(g) {
+    if (g.row != null) return HUES[dark.matches ? "dark" : "light"][0];
+    if (g.more || g.v === E.NONE) return null;
+    const f = data.facet[g.f];
+    const key = `${g.f}:${g.d}`;
+    if (!slots.has(key)) {
+      const at = E.atDepth(f, g.d);
+      const counts = new Map();
+      for (let i = 0; i < data.n; i++) if (data.whose[i] !== 2 && f.code[i]) counts.set(at[f.code[i]], (counts.get(at[f.code[i]]) ?? 0) + 1);
+      // Inside a zoom, the values that share a parent should differ, so each parent ranks its own.
+      const rank = new Map();
+      const used = new Map();
+      for (const [v] of [...counts].sort((a, b) => b[1] - a[1] || a[0] - b[0])) {
+        const p = f.parent[v];
+        rank.set(v, used.get(p) ?? 0);
+        used.set(p, (used.get(p) ?? 0) + 1);
+      }
+      slots.set(key, rank);
+    }
+    const slot = slots.get(key).get(g.v) ?? 8;
+    return slot < 8 ? HUES[dark.matches ? "dark" : "light"][slot] : null;
+  }
+  const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  function mix(hex, share) {
+    const ground = dark.matches ? [22, 23, 24] : [255, 255, 255];
+    const top = hex ? rgb(hex) : dark.matches ? [150, 153, 158] : [120, 124, 130];
+    return `rgb(${top.map((c, i) => Math.round(c * share + ground[i] * (1 - share))).join(",")})`;
+  }
+  /** Years and months run from light to dark, oldest first, so that time reads as time. */
+  function age(g) {
+    const [from, to] = span();
+    const at = to > from ? Math.min(1, Math.max(0, ((g.from + g.to) / 2 - from) / (to - from))) : 1;
+    const [old, late] = [rgb("#b6d5f8"), rgb(dark.matches ? "#2370cd" : "#1b64be")];
+    return `#${old.map((c, i) => Math.round(c + (late[i] - c) * at).toString(16).padStart(2, "0")).join("")}`;
+  }
+  let whole = null;
+  function span() {
+    if (!whole) {
+      whole = [Infinity, -Infinity];
+      for (const d of data.day) if (d !== E.NO_DAY) whole = d < whole[0] ? [d, Math.max(d, whole[1])] : d > whole[1] ? [whole[0], d] : whole;
+    }
+    return whole;
+  }
+  const shade = (b) => mix(b.top.f === "when" && !b.top.more && b.top.v !== E.NONE ? age(b.top) : hue(b.top), b.open ? (b.depth === 1 ? 0.6 : 0.46) : 0.34);
+
+  // ---------- the gallery ----------
+
+  let drawing = 0;
+  function showGallery() {
+    const turn = ++drawing;
+    const cards = about.maps.map((m, i) => {
+      const canvas = el("canvas");
+      const fit = el("p", { class: "fit" }, "Drawing…");
+      const card = el("button", { class: "card", onclick: () => go({ map: i, path: m.path.map((s) => ({ ...s })), size: m.size, zoom: [] }) }, canvas, el("h2", {}, m.name), m.says ? el("p", {}, m.says) : null, fit);
+      return { m, canvas, fit, card };
+    });
+    $("gallery").replaceChildren(...cards.map((c) => c.card));
+    const next = (i) => {
+      if (turn !== drawing || i >= cards.length) return;
+      drawCard(cards[i]);
+      setTimeout(next, 0, i + 1);
+    };
+    requestAnimationFrame(() => setTimeout(next, 0, 0));
+  }
+
+  function drawCard({ m, canvas, fit }) {
+    const w = canvas.clientWidth;
+    const h = canvas.clientHeight;
+    const scale = Math.max(1, devicePixelRatio || 1);
+    canvas.width = w * scale;
+    canvas.height = h * scale;
+    const base = filesFor(m.path);
+    const groups = E.group(data, m.path, m.size, base);
+    const root = groups.kids.length ? E.fold(groups, 24, 0.004) : E.filesAsBoxes(data, groups, base, m.size, 60);
+    const c = canvas.getContext("2d");
+    c.scale(scale, scale);
+    c.textBaseline = "top";
+    const font = getComputedStyle(document.body).fontFamily;
+    const ink = getComputedStyle(document.body).color;
+    for (const b of E.layout(root, { x: 0, y: 0, w, h }, { gap: 1.5, head: 15 })) {
+      c.fillStyle = shade(b);
+      c.fillRect(b.x, b.y, b.w, b.h);
+      if (b.open && !b.head) continue;
+      const size = b.open ? 10.5 : 11;
+      if (b.w < 34 || b.h < 15) continue;
+      c.font = `600 ${size}px ${font}`;
+      const words = label(b.g);
+      if (c.measureText(words).width > b.w - 8) continue;
+      c.fillStyle = ink;
+      c.fillText(words, b.x + 4, b.y + 3);
+    }
+    if (!root.files) return void (fit.textContent = "No files match.");
+    if (!groups.kids.length) return void (fit.textContent = `${files(root.files)}, all in one group.`);
+    const s = E.score(data, m.path, groups, base);
+    const largest = `. The largest box holds ${percent(s.largest)}`;
+    fit.textContent = m.now ? `${nf.format(s.boxes)} folders${largest}.` : `${percent(s.sorted)} of files sorted into ${nf.format(s.boxes)} ${s.boxes === 1 ? "box" : "boxes"}${largest}.`;
+  }
+
+  // ---------- one map ----------
+
+  let root = null;
+  let keep = null;
+  let chosen = null;
+  let boxes = new Map();
+
+  function showMap() {
+    drawing++;
+    $("maps").replaceChildren(
+      el("button", { onclick: () => go({ path: null, zoom: [], map: -1 }) }, "All maps"),
+      ...about.maps.map((m, i) => el("button", { "aria-current": i === state.map ? "page" : false, onclick: () => go({ map: i, path: m.path.map((s) => ({ ...s })), size: m.size, zoom: [] }) }, m.name)),
+    );
+    keep = filesFor(state.path, state.zoom);
+    const whole = E.group(data, state.path, state.size, keep);
+    root = whole.kids.length ? E.fold(whole) : E.filesAsBoxes(data, whole, keep, state.size);
+    const link = (g) => g.kids.forEach((k) => ((k.up = g), link(k)));
+    link(root);
+    if (!whole.kids.length && !names) needNames().then(() => state.path && drawBoxes());
+    chosen = null;
+    drawPath();
+    drawCrumbs();
+    $("sizes").replaceChildren("Size", ...Object.entries(SIZES).map(([k, name]) => el("button", { "aria-pressed": String(state.size === k), title: SIZE_SAYS[k], onclick: () => go({ size: k }) }, name)));
+    drawBoxes();
+    drawPanel();
+  }
+
+  const key = (g) => chain(g).map((x) => (x.row != null ? `r${x.row}` : x.more ? "more" : `${x.f}${x.v}${x.only ? "!" : ""}`)).join("/");
+
+  function drawBoxes() {
+    const at = $("map");
+    const old = boxes;
+    boxes = new Map();
+    const placed = E.layout(root, { x: 0, y: 0, w: at.clientWidth, h: at.clientHeight });
+    if (!placed.length) {
+      at.replaceChildren(el("p", { class: "empty" }, root.files ? "These files have no size under this measure. Choose another size above." : "No files match here."));
+      return;
+    }
+    if (at.querySelector(".empty")) at.replaceChildren();
+    for (const b of placed) {
+      const id = key(b.g);
+      const node = old.get(id)?.node ?? el("div", { role: "button" });
+      old.delete(id);
+      boxes.set(id, { node, b });
+      node.dataset.id = id;
+      node.className = `box${b.open ? " open" : ""}${b.g === chosen ? " on" : ""}${b.g.v === E.NONE && !b.g.more && b.g.row == null ? " unsorted" : ""}`;
+      node.style.cssText = `left:${b.x}px;top:${b.y}px;width:${b.w}px;height:${b.h}px;background-color:${shade(b)}`;
+      const name = label(b.g);
+      node.setAttribute("aria-label", `${chain(b.g).map(label).join(", ")}: ${files(b.g.files)}, ${bytes(b.g.bytes)}`);
+      node.tabIndex = b.w * b.h > 900 ? 0 : -1;
+      // A narrow box shows a name only when it fits on one line, so that "2016" never breaks in two.
+      const room = b.open ? b.head > 0 : b.w > 34 && b.h > 19 && (b.w > 74 || name.length * 8.6 + 10 < b.w);
+      node.replaceChildren(...(room ? [el("b", {}, name), ...(!b.open && b.h > 52 && b.w > 74 ? [el("i", {}, amount(b.g))] : [])] : []));
+    }
+    for (const { node } of old.values()) node.remove();
+    // Parents first, so that what is inside a box is drawn over it.
+    const order = [...boxes.values()].map((x) => x.node);
+    order.forEach((node, i) => {
+      if (at.children[i] !== node) at.insertBefore(node, at.children[i] ?? null);
+    });
+  }
+
+  const boxAt = (e) => boxes.get(e.target.closest?.(".box")?.dataset.id)?.b.g;
+  const canOpen = (g) => g.row == null && g.files > 1;
+  const inside = (g) => go({ zoom: [...state.zoom, ...chain(g).map(E.stepFor)] });
+
+  function choose(g) {
+    chosen = chosen === g ? null : g;
+    for (const { node, b } of boxes.values()) node.classList.toggle("on", b.g === chosen);
+    drawPanel();
+  }
+  $("map").addEventListener("click", (e) => {
+    const g = boxAt(e);
+    if (g && e.detail < 2) choose(g);
+  });
+  $("map").addEventListener("dblclick", (e) => {
+    const g = boxAt(e);
+    if (g && canOpen(g)) inside(g);
+  });
+  $("map").addEventListener("keydown", (e) => {
+    const g = boxAt(e);
+    if (!g || (e.key !== "Enter" && e.key !== " ")) return;
+    e.preventDefault();
+    if (e.key === "Enter" && canOpen(g)) inside(g);
+    else choose(g);
+  });
+  $("map").addEventListener("pointermove", (e) => {
+    const g = e.pointerType === "touch" ? null : boxAt(e);
+    const tip = $("tip");
+    tip.hidden = !g;
+    if (!g) return;
+    tip.replaceChildren(el("b", {}, chain(g).map(label).join(" › ")), `${files(g.files)}, ${bytes(g.bytes)}, ${years(g)}`);
+    tip.style.left = `${Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8)}px`;
+    tip.style.top = `${e.clientY + 18 + tip.offsetHeight > innerHeight ? e.clientY - tip.offsetHeight - 10 : e.clientY + 18}px`;
+  });
+  $("map").addEventListener("pointerleave", () => ($("tip").hidden = true));
+
+  function drawCrumbs() {
+    const parts = [];
+    state.zoom.forEach((s, i) => {
+      const name = stepLabel(s);
+      parts.push("›", i === state.zoom.length - 1 ? el("strong", {}, name) : el("button", { onclick: () => go({ zoom: state.zoom.slice(0, i + 1) }) }, name));
+    });
+    $("crumbs").replaceChildren(state.zoom.length ? el("button", { onclick: () => go({ zoom: [] }) }, "Everything") : el("strong", {}, "Everything"), ...parts);
+  }
+
+  // ---------- the path: add, remove, reorder, deepen ----------
+
+  const regroup = (path) => go({ path, map: -1 });
+  const moved = (from, to) => {
+    const next = [...state.path];
+    const [s] = next.splice(from, 1);
+    next.splice(to > from ? to - 1 : to, 0, s);
+    return next;
+  };
+
+  function drawPath() {
+    const pills = state.path.map((s, i) => {
+      const f = data.facet[s.f];
+      const start = f.depth[E.sharedValue(f, keep)];
+      const max = Math.max(1, f.max - start);
+      const d = Math.min(s.d, max);
+      const word = LEVELS[s.f]?.[start + d - 1] ?? `${d} of ${max}`;
+      const deepen = (by) => regroup(state.path.map((x, j) => (j === i ? { ...x, d: d + by } : x)));
+      const pill = el(
+        "span",
+        { class: "pill", title: f.asks },
+        i > 0 ? el("button", { "aria-label": `Move ${f.label} earlier`, onclick: () => regroup(moved(i, i - 1)) }, "‹") : null,
+        el("span", { class: "name" }, f.label),
+        ...(max > 1
+          ? [
+              el("button", { "aria-label": `Fewer levels of ${f.label}`, disabled: d <= 1, onclick: () => deepen(-1) }, "−"),
+              el("span", { class: "depth" }, word),
+              el("button", { "aria-label": `More levels of ${f.label}`, disabled: d >= max, onclick: () => deepen(1) }, "+"),
+            ]
+          : []),
+        i < state.path.length - 1 ? el("button", { "aria-label": `Move ${f.label} later`, onclick: () => regroup(moved(i, i + 2)) }, "›") : null,
+        el("button", { "aria-label": `Remove ${f.label}`, disabled: state.path.length === 1, onclick: () => regroup(state.path.filter((_, j) => j !== i)) }, "×"),
+      );
+      draggable(pill, s.f, i);
+      return pill;
+    });
+    $("path").replaceChildren(el("span", {}, "Group by"), ...pills);
+    const rest = about.facets.filter((f) => !state.path.some((s) => s.f === f.id));
+    $("palette").replaceChildren(
+      el("span", {}, "Then by"),
+      ...rest.map((f) => {
+        const pill = el("span", { class: "pill", title: `${f.asks} Click to add it at the end, or drag it into place.` }, el("button", { class: "name", onclick: () => performance.now() > justDragged && regroup([...state.path, { f: f.id, d: 1 }]) }, f.name));
+        draggable(pill, f.id, null);
+        return pill;
+      }),
+    );
+  }
+
+  /** A drag uses pointer events, so it works with a finger too. A press that hardly moves stays a click. */
+  let justDragged = 0;
+  function draggable(pill, facet, from) {
+    let start = null;
+    let to = null;
+    const row = $("path");
+    const clear = () => {
+      row.querySelector(".drop")?.remove();
+      row.classList.remove("over");
+    };
+    const place = (e) => {
+      clear();
+      const r = row.getBoundingClientRect();
+      if (e.clientY < r.top - 30 || e.clientY > r.bottom + 30) return null;
+      const pills = [...row.querySelectorAll(".pill")];
+      let at = pills.findIndex((p) => {
+        const b = p.getBoundingClientRect();
+        return e.clientY < b.bottom && e.clientX < b.left + b.width / 2;
+      });
+      if (at < 0) at = pills.length;
+      row.insertBefore(el("span", { class: "drop" }), pills[at] ?? null);
+      row.classList.add("over");
+      return at;
+    };
+    pill.addEventListener("pointerdown", (e) => {
+      if (e.button === 0 && e.target.closest(".name")) start = { x: e.clientX, y: e.clientY, on: false };
+    });
+    pill.addEventListener("pointermove", (e) => {
+      if (start && !e.buttons && e.pointerType === "mouse") start = null; // let go outside the pill
+      if (!start) return;
+      if (!start.on) {
+        if (Math.hypot(e.clientX - start.x, e.clientY - start.y) < 8) return;
+        start.on = true;
+        pill.setPointerCapture(e.pointerId);
+        pill.classList.add("moving");
+      }
+      to = place(e);
+    });
+    const end = (drop) => () => {
+      if (!start) return;
+      const { on } = start;
+      start = null;
+      if (!on) return;
+      justDragged = performance.now() + 250;
+      clear();
+      pill.classList.remove("moving");
+      if (!drop || to === null) return;
+      if (from === null) regroup([...state.path.slice(0, to), { f: facet, d: 1 }, ...state.path.slice(to)]);
+      else if (to !== from && to !== from + 1) regroup(moved(from, to));
+    };
+    pill.addEventListener("pointerup", end(true));
+    pill.addEventListener("pointercancel", end(false));
+  }
+
+  // ---------- what is inside ----------
+
+  /** The folder's whole path on its computer, with the slashes that computer uses. */
+  function folderPath(v) {
+    const [root, ...rest] = E.valuePath(data.facet.where, v);
+    const path = [(about.addresses[root] ?? root).replace(/[\\/]$/, ""), ...rest].join("/");
+    return /^([a-z]:|\\\\)/i.test(path) ? path.replaceAll("/", "\\") : path;
+  }
+  function copyButton(what) {
+    const b = el("button", {
+      title: what,
+      onclick: async () => {
+        try {
+          await navigator.clipboard.writeText(what);
+          b.textContent = "Copied";
+        } catch {
+          b.textContent = "Couldn’t copy";
+        }
+        setTimeout(() => (b.textContent = "Copy path"), 1600);
+      },
+    }, "Copy path");
+    return b;
+  }
+
+  const folderList = (places) => el("ul", {}, ...places.map((x) => el("li", {}, el("span", {}, folderPath(x.v)), el("small", {}, files(x.files)), copyButton(folderPath(x.v)))));
+
+  async function drawPanel() {
+    const g = chosen ?? root;
+    const panel = $("panel");
+    const rows = chosen ? (g.row != null ? null : E.rowsInside(data, chain(g).map(E.stepFor), keep)) : keep;
+    const title = chosen ? chain(g).map(label).join(" › ") : state.zoom.length ? state.zoom.map(stepLabel).join(" › ") : "Everything";
+    const parts = [el("div", {}, el("h2", {}, title), el("p", { class: "soft" }, `${files(g.files)}, ${bytes(g.bytes)}, ${years(g)}`))];
+    const several = rows && data.once && g.kids.length ? E.inMoreBoxes(data, rows) : 0;
+    if (several) parts.push(el("p", { class: "soft" }, `${moreBoxes(several)}.`));
+    if (!chosen) parts.push(el("p", { class: "soft" }, "Click a box to see what it holds. Double-click it to look inside."));
+    if (g.row != null) {
+      const v = data.facet.where.code[g.row];
+      const copies = data.copies[g.row];
+      const folder = folderPath(v);
+      // A photo library or an app is one item to a person, so its own path is what they can open.
+      const inBundle = data.bundled[g.row];
+      parts.push(el("p", {}, inBundle ? `Inside ${folder}` : folder), el("div", { class: "actions" }, copyButton(inBundle ? folder : `${folder}${folder.includes("\\") ? "\\" : "/"}${names?.[g.row] ?? ""}`)));
+      if (copies > 1) {
+        const one = new Uint8Array(data.n);
+        one[g.row] = 1;
+        const places = E.foldersOf(data, E.withCopies(data, one, new Uint8Array(data.n).fill(1)), 20);
+        parts.push(el("section", {}, el("h3", {}, `Its ${nf.format(copies)} copies are in`), folderList(places)));
+      }
+      panel.replaceChildren(...parts);
+      return;
+    }
+    if (chosen && canOpen(g)) parts.push(el("div", { class: "actions" }, el("button", { class: "go", onclick: () => inside(g) }, "Look inside")));
+    if (g.files) {
+      const divide = about.facets.filter((f) => f.id !== "where" && !E.sameValue(data.facet[f.id], rows)).map((f) => ({ f, top: topValues(f.id, rows) }));
+      const known = divide.filter((d) => d.top.length);
+      if (known.length) {
+        parts.push(
+          el("section", {}, el("h3", {}, "Mostly"), el("ul", {}, ...known.map(({ f, top }) => el("li", {}, el("span", {}, `${f.name}: ${top.map((t) => `${t.name} ${percent(t.share)}`).join(", ")}`),
+            state.path[0].f === f.id ? null : el("button", { title: `Look inside, grouped by ${f.name.toLowerCase()} first`, onclick: () => go({ map: -1, zoom: chosen ? [...state.zoom, ...chain(g).map(E.stepFor)] : state.zoom, path: [{ f: f.id, d: 1 }, ...state.path.filter((s) => s.f !== f.id)] }) }, "Group"))))),
+        );
+      }
+      const places = data.once ? E.withCopies(data, rows, new Uint8Array(data.n).fill(1)) : rows;
+      parts.push(el("section", {}, el("h3", {}, places === rows ? "Where these files are now" : "Where these files and their copies are now"), folderList(E.foldersOf(data, places))));
+    }
+    const list = el("ul");
+    parts.push(el("section", {}, el("h3", {}, "The largest files"), list));
+    panel.replaceChildren(...parts);
+    panel.scrollTop = 0;
+    if (!names) await needNames();
+    list.replaceChildren(...E.largestFiles(data, data.once ? E.copiesOnce(data, rows) : rows, 12).map((i) => el("li", { title: folderPath(data.facet.where.code[i]) }, el("span", {}, names[i]), el("small", {}, bytes(data.size[i])))));
+  }
+
+  /** The two values that hold most of these files, by number, at the first level that divides them. */
+  function topValues(id, rows) {
+    const f = data.facet[id];
+    const at = E.atDepth(f, f.depth[E.sharedValue(f, rows)] + 1);
+    const counts = new Map();
+    let all = 0;
+    for (let i = 0; i < data.n; i++) {
+      if (!rows[i]) continue;
+      all++;
+      const v = at[f.code[i]];
+      if (v) counts.set(v, (counts.get(v) ?? 0) + 1);
+    }
+    return [...counts].sort((a, b) => b[1] - a[1]).slice(0, 2).map(([v, n]) => ({ name: f.names[v], share: n / all }));
+  }
+
+  // ---------- start ----------
+
+  function show() {
+    $("gallery").hidden = !!state.path;
+    $("explore").hidden = !state.path;
+    $("tip").hidden = true;
+    drawCount();
+    if (state.path) showMap();
+    else showGallery();
+  }
+
+  let typing = 0;
+  $("find").addEventListener("input", () => {
+    clearTimeout(typing);
+    typing = setTimeout(async () => {
+      if (!names) await needNames();
+      state.find = $("find").value;
+      filter();
+      show();
+    }, 250);
+  });
+  $("theirs").addEventListener("change", () => {
+    state.theirs = $("theirs").checked;
+    filter();
+    show();
+  });
+  $("once").addEventListener("change", () => go({ once: $("once").checked }, true));
+  addEventListener("popstate", () => {
+    readAddress();
+    show();
+  });
+  dark.addEventListener("change", () => show());
+  let sizing = 0;
+  let width = innerWidth;
+  addEventListener("resize", () => {
+    clearTimeout(sizing);
+    sizing = setTimeout(() => {
+      if (state.path) drawBoxes();
+      else if (width !== innerWidth) showGallery();
+      width = innerWidth;
+    }, 120);
+  });
+
+  document.title = about.title;
+  $("title").textContent = about.title;
+  load().then(
+    () => {
+      readAddress();
+      filter();
+      show();
+    },
+    (e) => {
+      $("count").textContent = `The map could not be opened: ${e.message}. A current version of Chrome, Edge, Firefox or Safari is needed.`;
+    },
+  );
+})();

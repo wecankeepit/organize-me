@@ -1,0 +1,47 @@
+# Data about real files never goes into git. Write all of it to private/.
+/private/
+/inventory/
+/inventories/
+/labels/
+/maps/
+
+# The same data, if it lands somewhere else
+*.inventory.*
+*.labels.*
+*.map.json
+*.map.html
+inventory*.json
+inventory*.jsonl
+inventory*.ndjson
+inventory*.csv
+inventory*.tsv
+labels*.json
+labels*.jsonl
+labels*.ndjson
+labels*.csv
+labels*.tsv
+facets.json
+survey.md
+fit.md
+maps.html
+*.sqlite
+*.sqlite3
+*.sqlite-*
+*.db
+*.db-*
+*.duckdb
+*.parquet
+
+# Invented files are the exception: tests and the public example need them
+!/examples/invented/**
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Usual clutter
+.DS_Store
+node_modules/
+__pycache__/
+*.log

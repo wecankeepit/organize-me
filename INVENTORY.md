@@ -1,0 +1,49 @@
+# The inventory
+
+One SQLite file, `files.inventory.sqlite`, in the work folder. It describes files and never holds their contents.
+`organize_me/inventory.py` creates it. It is the only thing that the facets and maps need: they never open the files.
+
+```python
+from organize_me import inventory
+db = inventory.connect("private")          # a work folder or the file; opens it for reading only
+for row in db.execute("SELECT * FROM inventory WHERE answer != 'theirs' AND sidecar = 0"):
+    row["path"], row["size"]
+```
+
+## One row per file: the view `inventory`
+
+| Column | What it holds |
+|---|---|
+| `id` | Number of the file. It stays the same when a scan stops and resumes. |
+| `root_id`, `root`, `computer` | The scanned folder: number, short name, and the computer it is on. `roots.path` has its address. |
+| `path` | From the root, always with `/`. |
+| `folder`, `dir_id`, `name` | The path's folder, that folder's number in `dirs`, and the file's name. |
+| `ext`, `kind` | Lowercase ending without a dot, and what it usually means (`photo`, `document`, `installer`, `other` …; `naming.py` has the list). |
+| `size` | Bytes. Empty if the computer could not read it. |
+| `modified`, `created` | Seconds since 1970, UTC. `created` is often empty. |
+| `secret` | Empty, or why the file must never be opened (`keys`, `password store`, `mail database` …). |
+| `cloud` | 1 when only a placeholder is here, so that opening it would download it. |
+| `sidecar` | 1 for a `._name` file, which a Mac writes beside `name` on some drives. Leave these out of maps. |
+| `hard_link` | The same text on two rows means one file under two names, taking space once. |
+| `bundle_id`, `bundle`, `bundle_kind` | Set inside a folder that people see as one item, such as a photo library or an app: its number, path and kind. |
+| `answer`, `confidence` | `mine`, `theirs` or `unsure`, and 0 to 1. A file not sorted yet is `unsure` with 0. |
+| `rule`, `reason` | What decided, and a sentence for people. |
+| `copy_group`, `copy_evidence` | Files with the same number are copies. `name`: same size, name and date, never opened. `order`: a numbered folder holds files of the same sizes in the same order as another folder, never opened. `parts`: the start, middle and end match too. `whole`: everything in them matches. |
+
+`theirs` means "you could get it again from somewhere else", not only "someone else made it".
+
+## Other tables
+`roots` and `dirs` hold the folders, also the ones that could not be read (`state` is `failed` or `skipped`, `why` says why).
+`answers` holds what Claude or the person said about a folder. `matched` holds the pairs that `order` found. `reads` and `looked` remember which files were opened, so that
+none is opened twice. `meta` holds the settings.
+
+## Rules
+- One program writes at a time. Anything may read meanwhile.
+- Labels live in their own file in the work folder, matched by `id`, so labeling never waits for a scan.
+- A change to the columns raises `FORMAT` in `inventory.py`. New columns may be added without that.
+- An inventory of real files never goes into git. `.gitignore` refuses this file's name.
+
+## Try it
+`python3 examples/invented/make.py inventory private/invented` makes the inventory of an invented life: about 4,000 files over
+17 years, with the true answers. `examples/invented/files.tsv` also says who and what each file is about (`about`), which
+is the answer sheet for facets and is not in the inventory.

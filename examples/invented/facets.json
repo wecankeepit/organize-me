@@ -1,0 +1,87 @@
+{
+  "facets": [
+    {
+      "id": "person",
+      "name": "Person",
+      "asks": "Who is it about?",
+      "values": [
+        {"name": "Nell and Ivo", "words": ["nell and ivo", "wedding", "honeymoon", "mortgage"]},
+        {"name": "Nell", "words": ["nell resume", "cv nell", "nell harrow", "christmas letter", "short stories", "salt ledger", "w2 school"],
+         "folders": ["Documents/taxes", "backup/taxes old", "Documents/bank", "Documents/School library", "Documents/Biblioteca", "**/Oaxaca clay trip 2016", "**/oaxaca", "Documents/Harrow Clay", "Old Dell/C drive/Documents and Settings/Nell", "Old MacBook 2011/Users/nell/Library", "Old MacBook 2011/Users/nell/Sites"]},
+        {"name": "Ivo", "words": ["ivo recordings", "speech ivo", "ivo comments"], "folders": ["Music/ivo recordings"]},
+        {"name": "Wren", "words": ["wren", "first birthday"], "folders": ["Old MacBook 2011/Users/nell/Pictures/from camera"]},
+        {"name": "Tobias", "words": ["tobias"]},
+        {"name": "Agnes", "words": ["agnes"]},
+        {"name": "Grandpa", "words": ["grandpa", "grandpa's slides"]},
+        {"name": "Biscuit the pet", "words": ["biscuit"]},
+        {"name": "The children", "folders": ["Pictures/school play"], "words": ["school play"]}
+      ]
+    },
+    {
+      "id": "part-of-life",
+      "name": "Part of life",
+      "asks": "Which part of life does it belong to?",
+      "values": [
+        {"name": "Pottery business/Clients and invoices", "folders": ["Documents/Harrow Clay/invoices"]},
+        {"name": "Pottery business/Glazes and tests", "folders": ["Documents/Harrow Clay/glazes"], "words": ["glaze", "glazes", "test tiles"]},
+        {"name": "Pottery business/Accounts and taxes", "folders": ["Documents/Harrow Clay/taxes", "Documents/Harrow Clay/accounts"]},
+        {"name": "Pottery business/Trips for clay", "words": ["oaxaca"]},
+        {"name": "Pottery business/Studio and design", "words": ["harrow clay", "harrowclay", "kiln", "newsletter", "winter fair"]},
+        {"name": "Library work/School library", "words": ["school library", "nell resume", "w2 school"]},
+        {"name": "Library work/Biblioteca", "words": ["biblioteca", "cv nell", "semana do livro"]},
+        {"name": "Writing/The Salt Ledger", "words": ["salt ledger"]},
+        {"name": "Writing/Short stories", "words": ["short stories"]},
+        {"name": "Family/Wedding and honeymoon", "words": ["wedding", "honeymoon"]},
+        {"name": "Family/Growing up", "words": ["wren", "tobias", "first birthday", "school play", "kids"], "folders": ["Old MacBook 2011/Users/nell/Pictures/from camera"]},
+        {"name": "Family/Parents and ancestors", "words": ["agnes", "grandpa", "family tree", "scans"]},
+        {"name": "Family/Together", "words": ["christmas", "summer lake"], "folders": ["Documents/family", "**/backup of backup 2015/family", "Video/family", "Pictures", "Old MacBook 2011/Users/nell/Pictures", "Phone backups/Nell phone 2020"]},
+        {"name": "Home/Kitchen", "words": ["kitchen"]},
+        {"name": "Home/Moving to Lisbon", "words": ["moving to lisbon", "lease lisbon", "residence permit"]},
+        {"name": "Home/Garden and recipes", "words": ["community garden", "recipes"]},
+        {"name": "Money and papers/Taxes", "words": ["taxes", "1040"]},
+        {"name": "Money and papers/Bank", "folders": ["Documents/bank"], "words": ["mortgage", "statement"]}
+      ]
+    },
+    {
+      "id": "moment",
+      "name": "Moment",
+      "asks": "Which event or project is it from?",
+      "values": [
+        {"name": "Wedding", "words": ["wedding"], "from": "2003", "to": "2005"},
+        {"name": "Honeymoon on Skye", "words": ["honeymoon"]},
+        {"name": "Wren is born", "folders": ["Pictures/Wren", "Old MacBook 2011/Users/nell/Pictures/from camera"], "to": "2010-12"},
+        {"name": "Wren's first birthday", "words": ["first birthday"]},
+        {"name": "Tobias is born", "words": ["tobias arrives"]},
+        {"name": "Moving to Lisbon", "words": ["moving to lisbon", "lease lisbon", "residence permit"]},
+        {"name": "Oaxaca clay trip", "words": ["oaxaca"]},
+        {"name": "Kitchen rebuilt", "words": ["kitchen"]},
+        {"name": "Agnes turns 80", "words": ["agnes 80th", "agnes slideshow"]},
+        {"name": "School play", "words": ["school play"]},
+        {"name": "Christmas", "words": ["christmas"]},
+        {"name": "Writing The Salt Ledger", "words": ["salt ledger"]},
+        {"name": "Old family slides", "words": ["scans", "grandpa"], "kinds": ["photo"]}
+      ]
+    },
+    {
+      "id": "place",
+      "name": "Place",
+      "asks": "Where in the world is it from?",
+      "values": [
+        {"name": "Oaxaca", "words": ["oaxaca"]},
+        {"name": "Skye", "words": ["skye"]},
+        {"name": "Lisbon", "words": ["lisbon", "biblioteca", "rua das olarias"]},
+        {"name": "Lisbon", "from": "2013-08"},
+        {"name": "United States", "words": ["1040", "w2 school", "school library"]},
+        {"name": "United States", "to": "2013-07"}
+      ]
+    }
+  ],
+  "maps": [
+    {"name": "The people in it", "says": "Everyone gets a folder, with the moments you shared inside.", "path": ["person", "moment"], "size": "files"},
+    {"name": "Parts of a life", "says": "Pottery, library, writing, family, home and money, each with its own shelves.", "path": ["part-of-life:2", "when"], "size": "files"},
+    {"name": "Two homes and two journeys", "says": "Before and after the move to Lisbon, year by year.", "path": ["place", "when"], "size": "files"},
+    {"name": "Year by year", "says": "A diary: each year opens on what happened in it.", "path": ["when", "part-of-life"], "size": "files"},
+    {"name": "Moments", "says": "The events worth telling someone about.", "path": ["moment", "kind"], "size": "files"},
+    {"name": "What to save first", "says": "The bigger the box, the more there is that nobody else has a copy of.", "path": ["part-of-life", "person"], "size": "keep"}
+  ]
+}

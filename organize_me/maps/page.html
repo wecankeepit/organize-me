@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:">
+<title>Your files, many ways</title>
+<style>
+{{style}}
+</style>
+</head>
+<body>
+<header>
+  <div class="who">
+    <h1 id="title"></h1>
+    <p id="count" role="status">Opening the map…</p>
+  </div>
+  <div class="tools">
+    <input id="find" type="search" placeholder="Find files or folders" aria-label="Find files or folders" autocomplete="off" spellcheck="false">
+    <label class="check"><input id="once" type="checkbox" checked> Count copies once</label>
+    <label class="check"><input id="theirs" type="checkbox"> Include files available elsewhere</label>
+  </div>
+</header>
+
+<main id="gallery" hidden></main>
+
+<main id="explore" hidden>
+  <nav id="maps" aria-label="Maps"></nav>
+  <div class="path">
+    <div id="path" class="row" role="group" aria-label="How the files are grouped, outermost first"></div>
+    <div id="palette" class="row" role="group" aria-label="Other ways to group"></div>
+  </div>
+  <div class="bar">
+    <nav id="crumbs" aria-label="Where you are in the map"></nav>
+    <div id="sizes" class="choice" role="group" aria-label="What a box's size means"></div>
+  </div>
+  <div class="split">
+    <div id="map" role="group" aria-label="The map"></div>
+    <aside id="panel" aria-live="polite"></aside>
+  </div>
+</main>
+<div id="tip" hidden></div>
+<script type="application/json" id="about">{{about}}</script>
+{{blocks}}<script>
+{{engine}}
+{{page}}
+</script>
+</body>
+</html>
