@@ -4,11 +4,11 @@
   const $ = (id) => document.getElementById(id);
   const about = JSON.parse($("about").textContent);
   const nf = new Intl.NumberFormat("en-US");
-  const SIZES = { size: "Bytes", files: "Number of files", keep: "Hard to replace" };
+  const SIZES = { size: "Bytes", files: "Number of files", keep: "Probably only yours" };
   const SIZE_SAYS = {
     size: "A bigger box holds more bytes",
     files: "A bigger box holds more files",
-    keep: "A bigger box holds more that only you have: files you could get again count nothing, unsure ones count half, and copies share one count",
+    keep: "A bigger box holds more files that are probably only yours, judged mostly from names and folders. Unsure ones count half. Copies outside the folders listed here aren't checked",
   };
   const LEVELS = { when: ["year", "month"], kind: ["kind", "file type"] };
   const HUES = { light: ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"], dark: ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#0aac23", "#9887ef", "#eb6263"] };

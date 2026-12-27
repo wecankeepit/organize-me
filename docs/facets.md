@@ -68,8 +68,11 @@ its label from another. Copies whose folders name two different values each keep
 the file is then in both boxes. The totals still count it once, and the page says how many files that is. A copy that a `not` kept away from a value stays without it.
 
 In a map, `path` is the order of grouping, and `person:2` means two levels. `size` is `size` (bytes), `files`, or `keep`: how
-hard the files are to replace. For `keep`, a file that is available elsewhere counts nothing, an unsure one half, and copies
-share one count. The page counts copies once unless the person unticks that: it shows the copy that is most theirs,
+many files are probably only the person's. For `keep`, a file sorted as theirs counts one, an unsure one half, one that is available
+elsewhere nothing, and copies share one count. It is a judgement, mostly from names and folders, not a check: copies on other drives, in the cloud
+or with other people are not looked for. So a map's `says` must not claim that nobody else has the files, or that they can't be replaced. Write "probably only yours", and that copies outside the listed folders aren't checked.
+
+The page counts copies once unless the person unticks that: it shows the copy that is most theirs,
 outside backup folders, with the earliest date. Maps of today's folders always show every copy. The page adds "Where they are now" by itself, and the person can build any other map there.
 
 ## Try it on invented files

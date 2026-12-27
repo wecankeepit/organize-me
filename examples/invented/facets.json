@@ -82,6 +82,6 @@
     {"name": "Two homes and two journeys", "says": "Before and after the move to Lisbon, year by year.", "path": ["place", "when"], "size": "files"},
     {"name": "Year by year", "says": "A diary: each year opens on what happened in it.", "path": ["when", "part-of-life"], "size": "files"},
     {"name": "Moments", "says": "The events worth telling someone about.", "path": ["moment", "kind"], "size": "files"},
-    {"name": "What to save first", "says": "The bigger the box, the more there is that nobody else has a copy of.", "path": ["part-of-life", "person"], "size": "keep"}
+    {"name": "What to save first", "says": "The bigger the box, the more files that are probably only yours. Copies outside these folders aren't checked.", "path": ["part-of-life", "person"], "size": "keep"}
   ]
 }
