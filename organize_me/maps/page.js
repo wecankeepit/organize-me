@@ -48,15 +48,35 @@
     data.copies = new Uint16Array(await unpack("copies"));
     data.sets = new Uint32Array(await unpack("sets"));
     data.rank = new Uint16Array(await unpack("rank"));
+    about.aside.part = new Uint32Array(await unpack("part"));
+    about.aside.shut = new Uint8Array(await unpack("shut"));
     const arrays = { Uint8Array, Uint16Array, Uint32Array };
     for (const f of about.facets) {
       const { names, parents } = JSON.parse(await text(`values-${f.id}`));
-      data.facet[f.id] = E.prepareFacet({ ...f, label: f.name, names, parent: parents, code: new arrays[f.array](await unpack(`code-${f.id}`)) });
+      data.facet[f.id] = E.prepareFacet({ ...f, label: f.name, collected: new Set(f.collected), names, parent: parents, code: new arrays[f.array](await unpack(`code-${f.id}`)) });
     }
   }
   /** File names are unpacked only when something first shows them. */
   let namesComing = null;
   const needNames = () => (namesComing ??= text("names").then((t) => (names = t.split("\n"))));
+
+  /** Suggested names and what was read are unpacked when first asked for, as the names are. */
+  const now = { id: "now", name: "As they are" };
+  const system = () => about.systems.find((s) => s.id === state.names) ?? now;
+  const suggested = {};
+  let facts = null;
+  const coming = {};
+  const need = (id, keep) => (coming[id] ??= text(id).then((t) => keep(t.split("\n"))));
+  const needSuggested = () => (about.systems.length ? need("named", (all) => {
+    for (const s of about.systems) suggested[s.id] = Array(all.length);
+    all.forEach((line, i) => line && line.split("\t").forEach((name, k) => (suggested[about.systems[k].id][i] = name)));
+  }) : null);
+  const needAllNames = () => Promise.all([needNames(), needSuggested()]);
+  const needFacts = () => (about.systems.length ? need("facts", (all) => (facts = all)) : null);
+  const needShown = () => Promise.all([needNames(), state.names === "now" ? null : needSuggested()]);
+  const ready = () => names && (state.names === "now" || suggested[state.names]);
+  /** A file's name in the chosen system. One without a suggestion keeps the name it has. */
+  const shownName = (i) => (state.names === "now" ? names[i] : suggested[state.names][i] || names[i]);
 
   // ---------- words ----------
 
@@ -78,7 +98,7 @@
   const amount = (g) => (state.size === "files" ? files(g.files) : bytes(g.bytes));
 
   function label(g) {
-    if (g.row != null) return names ? names[g.row] : "…";
+    if (g.row != null) return ready() ? shownName(g.row) : "…";
     if (g.more) return `${nf.format(g.more.length)} more`;
     const f = data.facet[g.f];
     if (g.v === E.NONE) return g.f === "when" ? "No date" : `No ${f.label.toLowerCase()} found`;
@@ -98,12 +118,15 @@
 
   // ---------- state, kept in the page's address ----------
 
-  const state = { map: -1, path: null, size: "size", zoom: [], theirs: false, once: true, find: "" };
+  const state = { aside: false, covered: false, map: -1, path: null, size: "size", zoom: [], theirs: false, once: true, find: "", names: "now" };
 
   function address() {
     const p = new URLSearchParams();
     if (!state.once) p.set("copies", "all");
-    if (!state.path) return `#${p}`;
+    if (state.names !== "now") p.set("names", state.names);
+    if (state.aside) p.set("check", "aside");
+    if (state.covered) p.set("check", "covered");
+    if (!state.path || state.aside || state.covered) return `#${p}`;
     p.set("group", state.path.map((s) => `${s.f}:${s.d}`).join(","));
     p.set("size", state.size);
     if (state.map >= 0) p.set("map", state.map);
@@ -118,7 +141,10 @@
     state.path = null;
     state.zoom = [];
     state.map = -1;
+    state.aside = p.get("check") === "aside";
+    state.covered = p.get("check") === "covered" && !!about.coverage;
     state.once = p.get("copies") !== "all";
+    state.names = about.systems.some((s) => s.id === p.get("names")) ? p.get("names") : "now";
     $("once").checked = state.once;
     $("theirs").checked = state.theirs; // a browser may restore old ticks on a reload
     if (!p.get("group")) return;
@@ -142,7 +168,7 @@
     }
   }
   function go(change, replace = false) {
-    Object.assign(state, change);
+    Object.assign(state, { aside: false, covered: false }, change);
     history[replace ? "replaceState" : "pushState"](null, "", address());
     show();
   }
@@ -174,7 +200,7 @@
         for (let v = 1; v < all.length; v++) hit[v] = hit[parent[v]] || plain(all[v]).includes(find) ? 1 : 0;
         return { hit, code };
       });
-      for (let i = 0; i < data.n; i++) if (keep[i] && !marks.some((m) => m.hit[m.code[i]]) && !plain(names[i]).includes(find)) keep[i] = 0;
+      for (let i = 0; i < data.n; i++) if (keep[i] && !marks.some((m) => m.hit[m.code[i]]) && !plain(names[i]).includes(find) && !(facts && facts[i] && plain(facts[i]).includes(find))) keep[i] = 0;
     }
     every = keep;
   }
@@ -190,12 +216,12 @@
     let n = 0;
     let all = 0;
     let size = 0;
-    let left = 0;
+    const left = aside.left();
     for (let i = 0; i < data.n; i++) {
       if (keep[i]) {
         n++;
         size += data.size[i];
-      } else if (data.whose[i] === 2 && !state.theirs && (!data.once || !data.rank[i])) left++;
+      }
       if (every[i]) all++;
     }
     const parts = [`${files(n)}, ${bytes(size)}`];
@@ -204,9 +230,10 @@
     const several = data.once ? E.inMoreBoxes(data, drawn) : 0;
     if (several) parts.push(moreBoxes(several));
     else if (state.once && byFolder(state.path) && all) parts.push("Every copy is shown, each in its own folder");
-    if (left && !find) parts.push(`${nf.format(left)} more could be had again elsewhere`);
     if (about.note) parts.push(about.note);
     $("count").textContent = `${parts.join(". ")}.`;
+    $("check").hidden = !left || !!find;
+    $("check").textContent = `${nf.format(left)} ${state.theirs ? "of these" : "more"} ${left === 1 ? "was" : "were"} set aside as available elsewhere. See what and why`;
   }
 
   // ---------- colour ----------
@@ -271,6 +298,10 @@
       return { m, canvas, fit, card };
     });
     $("gallery").replaceChildren(...cards.map((c) => c.card));
+    if (about.known.length) {
+      $("known").querySelector("summary").textContent = about.known[0];
+      $("known").querySelector("ul").replaceChildren(...about.known.slice(1).map((line) => el("li", {}, line)));
+    }
     const next = (i) => {
       if (turn !== drawing || i >= cards.length) return;
       drawCard(cards[i]);
@@ -330,10 +361,11 @@
     root = whole.kids.length ? E.fold(whole) : E.filesAsBoxes(data, whole, keep, state.size);
     const link = (g) => g.kids.forEach((k) => ((k.up = g), link(k)));
     link(root);
-    if (!whole.kids.length && !names) needNames().then(() => state.path && drawBoxes());
+    if (!whole.kids.length && !ready()) needShown().then(() => state.path && ready() && (drawBoxes(), drawCrumbs()));
     chosen = null;
     drawPath();
     drawCrumbs();
+    $("naming").replaceChildren(...(about.systems.length ? ["Names", ...[now, ...about.systems].map((s) => el("button", { "aria-pressed": String(state.names === s.id), title: s.says ?? "The names the files have today.", onclick: () => go({ names: s.id }) }, s.name))] : []));
     $("sizes").replaceChildren("Size", ...Object.entries(SIZES).map(([k, name]) => el("button", { "aria-pressed": String(state.size === k), title: SIZE_SAYS[k], onclick: () => go({ size: k }) }, name)));
     drawBoxes();
     drawPanel();
@@ -526,8 +558,13 @@
   function folderPath(v) {
     const [root, ...rest] = E.valuePath(data.facet.where, v);
     const path = [(about.addresses[root] ?? root).replace(/[\\/]$/, ""), ...rest].join("/");
-    return /^([a-z]:|\\\\)/i.test(path) ? path.replaceAll("/", "\\") : path;
+    return (/^([a-z]:|\\\\)/i.test(path) ? path.replaceAll("/", "\\") : path) || "/";
   }
+  /** The same for people, with the computer it is on when that is another one. */
+  const shownPath = (v) => {
+    const on = about.computers[E.valuePath(data.facet.where, v)[0]];
+    return on ? `${on}: ${folderPath(v)}` : folderPath(v);
+  };
   function copyButton(what) {
     const b = el("button", {
       title: what,
@@ -544,9 +581,39 @@
     return b;
   }
 
-  const folderList = (places) => el("ul", {}, ...places.map((x) => el("li", {}, el("span", {}, folderPath(x.v)), el("small", {}, files(x.files)), copyButton(folderPath(x.v)))));
+  const folderList = (places) => el("ul", {}, ...places.map((x) => el("li", {}, el("span", {}, shownPath(x.v)), el("small", {}, files(x.files)), copyButton(folderPath(x.v)))));
 
+  const SOURCE = { taken: "written by the camera", code: "written by code from the file itself", model: "written by a small model on your computer", series: "from its place in a series", read: "read in the file", seen: "seen in the picture", together: "seen in several files together", alike: "judged from its words", shared: "taken from files like it" };
+  const FIELDS = [["type", "Type"], ["date", "Date"], ["person", "Person"], ["place", "Place"], ["project", "Project"], ["event", "Event"], ["home", "Home"]];
+  /** What is known about one file, and where each fact comes from. */
+  function aboutFile(i) {
+    const known = facts?.[i] ? JSON.parse(facts[i]) : null;
+    if (!known) return [];
+    const rows = FIELDS.filter(([f]) => known[f]).flatMap(([f, name]) => {
+      const [value, , source] = known[f];
+      const said = f === "home" ? (value === "elsewhere" ? "Available elsewhere" : "Here") : value;
+      return [el("dt", {}, name), el("dd", {}, said, source === "read" || source === "seen" ? null : el("small", { class: "soft" }, `, ${SOURCE[source]}`))];
+    });
+    return [el("section", {}, el("h3", {}, "What it is"), known.description ? el("p", {}, known.description[0]) : el("p", { class: "soft" }, "Not read itself."), el("dl", {}, ...rows))];
+  }
+  /** The same few files in every naming system, to compare the systems. */
+  function compareNames(rows) {
+    if (!about.systems.length || !names) return [];
+    const some = rows.filter((i) => about.systems.some((s) => suggested[s.id][i]));
+    if (!some.length) return rows.length === 1 ? [el("section", {}, el("h3", {}, "Suggested names"), el("p", { class: "soft" }, "None yet: too little is known about this file."))] : [];
+    return [now, ...about.systems].map((s) => el("section", {}, el("h3", {}, s === now ? "Named today" : s.name), s.says ? el("p", { class: "soft" }, s.says) : null,
+      el("ul", { class: "names" }, ...some.map((i) => el("li", {}, s === now ? names[i] : suggested[s.id][i])))));
+  }
+  /** A few files that have suggestions, spread over the group rather than the first ones. */
+  function sample(rows, most) {
+    const all = [];
+    for (let i = 0; i < data.n; i++) if (rows[i] && suggested.date?.[i]) all.push(i);
+    return all.length <= most ? all : Array.from({ length: most }, (_, k) => all[Math.floor((k * all.length) / most)]);
+  }
+
+  let panels = 0;
   async function drawPanel() {
+    const turn = ++panels;
     const g = chosen ?? root;
     const panel = $("panel");
     const rows = chosen ? (g.row != null ? null : E.rowsInside(data, chain(g).map(E.stepFor), keep)) : keep;
@@ -561,16 +628,24 @@
       const folder = folderPath(v);
       // A photo library or an app is one item to a person, so its own path is what they can open.
       const inBundle = data.bundled[g.row];
-      parts.push(el("p", {}, inBundle ? `Inside ${folder}` : folder), el("div", { class: "actions" }, copyButton(inBundle ? folder : `${folder}${folder.includes("\\") ? "\\" : "/"}${names?.[g.row] ?? ""}`)));
+      parts.push(el("p", {}, inBundle ? `Inside ${shownPath(v)}` : shownPath(v)), el("div", { class: "actions" }, copyButton(inBundle ? folder : `${folder}${folder.includes("\\") ? "\\" : "/"}${names?.[g.row] ?? ""}`)));
       if (copies > 1) {
         const one = new Uint8Array(data.n);
         one[g.row] = 1;
         const places = E.foldersOf(data, E.withCopies(data, one, new Uint8Array(data.n).fill(1)), 20);
         parts.push(el("section", {}, el("h3", {}, `Its ${nf.format(copies)} copies are in`), folderList(places)));
       }
+      if (about.systems.length) {
+        await Promise.all([needFacts(), needAllNames()]);
+        if (turn !== panels) return;
+        parts.splice(1, 0, ...aboutFile(g.row));
+        parts.push(...compareNames([g.row]));
+      }
       panel.replaceChildren(...parts);
       return;
     }
+    const why = chosen && g.row == null && !g.more ? aside.aboutBox(label(g)) : null;
+    if (why) parts.push(why);
     if (chosen && canOpen(g)) parts.push(el("div", { class: "actions" }, el("button", { class: "go", onclick: () => inside(g) }, "Look inside")));
     if (g.files) {
       const divide = about.facets.filter((f) => f.id !== "where" && !E.sameValue(data.facet[f.id], rows)).map((f) => ({ f, top: topValues(f.id, rows) }));
@@ -588,8 +663,11 @@
     parts.push(el("section", {}, el("h3", {}, "The largest files"), list));
     panel.replaceChildren(...parts);
     panel.scrollTop = 0;
-    if (!names) await needNames();
-    list.replaceChildren(...E.largestFiles(data, data.once ? E.copiesOnce(data, rows) : rows, 12).map((i) => el("li", { title: folderPath(data.facet.where.code[i]) }, el("span", {}, names[i]), el("small", {}, bytes(data.size[i])))));
+    await (about.systems.length ? needAllNames() : needNames());
+    if (turn !== panels) return;
+    const counted = data.once ? E.copiesOnce(data, rows) : rows;
+    panel.append(...compareNames(sample(counted, 4)));
+    list.replaceChildren(...E.largestFiles(data, counted, 12).map((i) => el("li", { title: shownPath(data.facet.where.code[i]) }, el("span", {}, shownName(i)), el("small", {}, bytes(data.size[i])))));
   }
 
   /** The two values that hold most of these files, by number, at the first level that divides them. */
@@ -607,14 +685,75 @@
     return [...counts].sort((a, b) => b[1] - a[1]).slice(0, 2).map(([v, n]) => ({ name: f.names[v], share: n / all }));
   }
 
+  // ---------- what was set aside ----------
+
+  let aside = null;
+  const startAside = () =>
+    (aside = Aside.start({
+      el, data, about, E, nf, files, bytes, year, folderPath, shownPath, needNames,
+      names: () => names,
+      close: () => (state.aside && cameFrom ? history.back() : go({})),
+      changed: () => {
+        slots.clear();
+        filter();
+        state.aside ? drawCount() : show();
+      },
+    }));
+  let cameFrom = false;
+  async function showAside() {
+    await needNames();
+    if (state.aside) aside.draw();
+  }
+  $("check").addEventListener("click", () => {
+    cameFrom = true;
+    go({ aside: true });
+  });
+
+  // ---------- which folders the maps cover ----------
+
+  function showCovered() {
+    const c = about.coverage;
+    const section = (title, items) => (items.length ? [el("h3", {}, title), el("ul", {}, ...items)] : []);
+    const line = (text, small, end) => el("li", {}, el("span", {}, text, small ? el("small", {}, small) : null), end ? el("span", {}, end) : null);
+    const one = (k) =>
+      el("section", {},
+        c.computers.length > 1 ? el("h2", {}, k.name) : null,
+        ...section("Covered", k.folders.map((f) => line(f.name, f.path, `${files(f.files)}, ${bytes(f.bytes)}${f.finished ? "" : ", not finished"}`))),
+        ...section("Not covered yet", [
+          ...k.later.map((p) => line(p)),
+          ...k.gaps.map((g) => line(`${g.some.join(", ")}${g.count > g.some.length ? ` and ${nf.format(g.count - g.some.length)} more` : ""}`, `In ${g.folder}. ${g.why}.`)),
+          ...(k.usual.length ? [line(k.usual.join(", "), "Usual folders that aren’t linked. They may not be there, or may be empty.")] : []),
+        ]),
+        ...section("Left out, as you said", k.out.map((p) => line(p))),
+      );
+    $("covered").replaceChildren(
+      el("div", {}, el("button", { onclick: () => (cameFrom ? history.back() : go({})) }, "Back to the maps")),
+      el("p", {}, "To add a folder, link it in the Claude app and ask Claude to add it to your maps. What is here already stays."),
+      ...c.computers.map(one),
+      el("section", {}, ...section("Always left out", c.stays.map((s) => line(s))), el("p", { class: "limit" }, c.limit)),
+    );
+  }
+  $("covers").addEventListener("click", () => {
+    cameFrom = true;
+    go({ covered: true });
+  });
+
   // ---------- start ----------
 
   function show() {
-    $("gallery").hidden = !!state.path;
-    $("explore").hidden = !state.path;
+    $("aside").hidden = !state.aside;
+    const other = state.aside || state.covered;
+    $("covered").hidden = !state.covered;
+    $("covers").hidden = !about.coverage || state.covered;
+    $("tools").hidden = other;
+    $("gallery").hidden = other || !!state.path;
+    $("known").hidden = $("gallery").hidden || !about.known.length;
+    $("explore").hidden = other || !state.path;
     $("tip").hidden = true;
     drawCount();
-    if (state.path) showMap();
+    if (state.aside) showAside();
+    else if (state.covered) showCovered();
+    else if (state.path) showMap();
     else showGallery();
   }
 
@@ -622,7 +761,7 @@
   $("find").addEventListener("input", () => {
     clearTimeout(typing);
     typing = setTimeout(async () => {
-      if (!names) await needNames();
+      await Promise.all([needNames(), needFacts()]);
       state.find = $("find").value;
       filter();
       show();
@@ -644,6 +783,7 @@
   addEventListener("resize", () => {
     clearTimeout(sizing);
     sizing = setTimeout(() => {
+      if (state.aside || state.covered) return;
       if (state.path) drawBoxes();
       else if (width !== innerWidth) showGallery();
       width = innerWidth;
@@ -652,12 +792,17 @@
 
   document.title = about.title;
   $("title").textContent = about.title;
+  $("invented").hidden = !about.invented;
   load().then(
     () => {
       readAddress();
-      filter();
-      show();
+      startAside();
+      return aside.ready().then(() => {
+        filter();
+        show();
+      });
     },
+  ).catch(
     (e) => {
       $("count").textContent = `The map could not be opened: ${e.message}. A current version of Chrome, Edge, Firefox or Safari is needed.`;
     },

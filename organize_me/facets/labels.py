@@ -12,9 +12,12 @@ from array import array
 from collections import Counter
 from itertools import groupby
 
+from .. import aside, clock, covered, several, taken
+from ..clock import UTC
 from ..inventory import connect
+from . import facts
 from .rules import Facet
-from .words import KIND_NAMES, best_date, date_in, day_number, earliest, folder_date, looks_copied
+from .words import KIND_NAMES, day_number, earliest, folder_date, looks_copied, made_on
 
 NO_DAY = -(2**31)
 WHOSE = ("mine", "unsure", "theirs")
@@ -41,15 +44,23 @@ class Labelled:
         self.rank = array("H")
         self.names = []
         self.addresses = {}
+        self.computers = {}    # for folders on other computers
+        self.coverage = None   # which folders the maps cover, and which not yet
         self.facets = [Facet("when", "When", "When was it made?"), Facet("kind", "Kind", "What kind of file is it?")]
         self.facets += facets.facets
         self.facets += [Facet("whose", "Whose", "Could you get it again?"), Facet("where", "Where it is now", "Which folder holds it today?")]
         self.codes = {f.id: array("I") for f in self.facets}
         self.maps = facets.maps
         self.own = [f.id for f in facets.facets]
+        self.aside = None      # what was set aside as available elsewhere
+        self.facts = None      # what was learned from contents, when something was
 
     def __len__(self):
         return len(self.ids)
+
+    def blank(self):
+        """A column in which no file is sorted."""
+        return array("I", bytes(4 * len(self.ids)))
 
     def facet(self, id):
         return next(f for f in self.facets if f.id == id)
@@ -68,7 +79,7 @@ class _FolderDates:
         return self.known[folder]
 
 
-def copy_dates(rows, last_year):
+def copy_dates(rows, last_year, clocks=None):
     """
     The earliest date that any copy of a file has, for each copy_group. Copies made in one go often
     carry the day they were made, so one copy with the true date corrects all the others.
@@ -77,15 +88,15 @@ def copy_dates(rows, last_year):
     for row in rows:
         group = row["copy_group"]
         if group is not None:
-            made = best_date(date_in(row["name"], last_year), folder_dates(row["folder"] or ""), row["modified"], last_year)
+            made = made_on(row["name"], folder_dates(row["folder"] or ""), row["modified"], last_year, (clocks or {}).get(row["root_id"], UTC))
             dates[group] = earliest(dates.get(group), made)
     return dates
 
 
-def label(rows, facets, last_year=None, roots=None, dates=None):
+def label(rows, facets, last_year=None, roots=None, dates=None, clocks=None):
     """
     Labels files. `rows` gives dicts or sqlite3 rows with COLUMNS, in any order, and `dates` is
-    copy_dates() of the same rows. `roots` gives each root_id a name of its own. Only names, folders,
+    copy_dates() of the same rows. `roots` gives each root_id a name of its own, and `clocks` its clock. Only names, folders,
     sizes and dates are used: no file is opened.
     """
     last_year = last_year or datetime.date.today().year
@@ -118,7 +129,7 @@ def label(rows, facets, last_year=None, roots=None, dates=None):
             # Inside a photo library and the like, the folders are the program's, not the person's.
             place = folder_of(root, bundle, tuple(p for p in bundle.split("/") if p))[1]
         copy = row["copy_group"]
-        own = best_date(date_in(name, last_year), folder_dates(folder), row["modified"], last_year)
+        own = made_on(name, folder_dates(folder), row["modified"], last_year, (clocks or {}).get(row["root_id"], UTC))
         made = own if copy is None else dates.get(copy) or own
         day = None
         if made:
@@ -196,14 +207,21 @@ def label_inventory(path, facets):
     """Labels every file of an inventory, except the '._name' files a Mac writes on some drives."""
     db = connect(path)
     try:
-        found = [tuple(r) for r in db.execute("SELECT id, label, path FROM roots")]
-        shared = Counter(name for _, name, _ in found)
-        roots = {id: name if shared[name] == 1 else f"{name} ({path})" for id, name, path in found}
+        found = several.shown_as(db)
+        roots = {id: name for id, (name, _, _) in found.items()}
         last_year = datetime.date.today().year
-        dates = copy_dates(db.execute("SELECT copy_group, name, folder, modified FROM inventory WHERE sidecar = 0 AND copy_group IS NOT NULL"), last_year)
-        out = label(db.execute(f"SELECT {COLUMNS} FROM inventory WHERE sidecar = 0"), facets, last_year, roots, dates)
-        out.addresses = {roots[id]: path for id, _, path in found}
-        return out
+        clocks = clock.of_roots(db)
+        dates = copy_dates(db.execute("SELECT copy_group, root_id, name, folder, modified FROM inventory WHERE sidecar = 0 AND copy_group IS NOT NULL"), last_year, clocks)
+        out = label(db.execute(f"SELECT {COLUMNS} FROM inventory WHERE sidecar = 0"), facets, last_year, roots, dates, clocks)
+        out.addresses = {name: path for name, path, _ in found.values()}
+        out.computers = {name: computer for name, _, computer in found.values() if computer}
+        out.coverage = covered.coverage(db)
+        work = path if os.path.isdir(path) else os.path.dirname(path)
+        known, camera = facts.load(work), taken.Taken(db, last_year)
+        if known or camera.days:
+            told = {r[0] for r in db.execute("SELECT s.file_id FROM sorted s JOIN reasons n ON n.id = s.reason_id WHERE n.rule = 'person'")}
+            facts.apply(out, known, facets, told, camera)
+        return aside.apply(out, db, roots, work)
     finally:
         db.close()
 

@@ -1,0 +1,242 @@
+"""One map from several computers. Each lists its own files; `pack` puts its list into one file, and `join` takes that file in on another one.
+
+A list holds names, sizes, dates, answers and what was learned, never a file's contents. Files of a joined list can't be opened here, so they are
+marked `cloud = 2` and every step that opens files passes them by. Joining a newer list of the same computer takes the place of the older one,
+and files that are still there keep their numbers.
+"""
+import hashlib
+import os
+import re
+import sqlite3
+import time
+import zipfile
+from pathlib import Path
+
+from . import clock, closed, inventory, marks
+from .facets.facts import FILE_NAME as READINGS
+from .work import Refused, folder_size
+
+ELSEWHERE = 2
+ABOUT_FILES = ("sorted", "copies", "reads", "looked", "proofs", "brought", "taken")
+PIECE = 1 << 20
+
+
+def pack(job):
+    """Writes this computer's own list into one file, small enough to carry. Returns its path."""
+    own = job.db.execute("SELECT * FROM roots WHERE id NOT IN (SELECT root_id FROM joined)").fetchall()
+    if not own:
+        raise Refused("There is no list of this computer's own files here yet. Use `run` first.")
+    left = [r["path"] for r in own if not r["finished"]]
+    if left:
+        raise Refused("Not everything has been listed yet: %s. Run `run` again first, so that no files are missing from the maps." % ", ".join(left))
+    clock.keep(job.db)
+    name = "list-of-%s.zip" % (re.sub(r"[^\w-]+", "-", own[0]["computer"]).strip("-") or "computer")
+    job.db.commit()
+    job.uses_drive = False
+    with zipfile.ZipFile(job.work / name, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as out:
+        for part in (inventory.FILE_NAME, READINGS):
+            path = job.work / (part if part == inventory.FILE_NAME else "facts.partial")
+            if part == READINGS and not _facts_alone(job.work / READINGS, path):
+                continue
+            with open(path, "rb") as source, out.open(part, "w", force_zip64=True) as target:
+                while True:
+                    job.check("Packing the list")
+                    piece = source.read(PIECE)
+                    if not piece:
+                        break
+                    target.write(piece)
+    return job.work / name
+
+
+def _facts_alone(readings, path):
+    """What was learned about each file, without the texts that were read. False when nothing was."""
+    if not readings.exists():
+        return False
+    source = sqlite3.connect(readings.resolve().as_uri() + "?mode=ro", uri=True, timeout=60)
+    try:
+        known = source.execute("SELECT file_id, facts FROM known").fetchall()
+    except sqlite3.OperationalError:
+        known = []
+    finally:
+        source.close()
+    if known:
+        open(path, "wb").close()
+        target = sqlite3.connect(str(path))
+        target.execute("PRAGMA journal_mode = MEMORY")
+        target.execute("CREATE TABLE known (file_id INTEGER PRIMARY KEY, facts TEXT)")
+        target.executemany("INSERT INTO known VALUES (?, ?)", known)
+        target.commit()
+        target.close()
+    return bool(known)
+
+
+def join(job, path, computer=None):
+    """Takes in a packed list, or the inventory of another work folder. Returns (computer, files)."""
+    path = Path(path)
+    if path.is_dir():
+        path = path / inventory.FILE_NAME
+    if not path.is_file():
+        raise Refused("There is no list at %s." % path)
+    job.uses_drive = False
+    facts = path.parent / READINGS
+    unpacked = []
+    try:
+        if zipfile.is_zipfile(path):
+            with zipfile.ZipFile(path) as packed:
+                names = {i.filename: i for i in packed.infolist()}
+                if inventory.FILE_NAME not in names:
+                    raise Refused("%s is not a list that `pack` made." % path)
+                wanted = [names[n] for n in (inventory.FILE_NAME, READINGS) if n in names]
+                if folder_size(job.work) + 2 * sum(i.file_size for i in wanted) > job.limit * 0.95:
+                    raise Refused("With this list the work folder would pass its limit of %s GB. Allow more with --max-gb." % job.settings["max_gb"])
+                for at, info in enumerate(wanted):
+                    to = job.work / ("joining-%d.partial" % at)
+                    unpacked.append(to)
+                    with packed.open(info) as source, open(to, "wb") as target:
+                        while True:
+                            job.check("Unpacking the list")
+                            piece = source.read(PIECE)
+                            if not piece:
+                                break
+                            target.write(piece)
+            path, facts = unpacked[0], unpacked[1] if len(unpacked) > 1 else None
+        try:
+            return _take_in(job, path, facts if facts and facts.exists() else None, computer)
+        except sqlite3.DatabaseError as error:
+            job.db.rollback()
+            raise Refused("This list can't be read: %s. Nothing was changed." % error)
+    finally:
+        for old in unpacked:
+            open(old, "wb").close()         # emptied and not deleted, because some shared folders refuse that
+
+
+def _take_in(job, path, facts, computer):
+    db = job.db
+    source = inventory.connect(path)
+    try:
+        away = {r[0] for r in source.execute("SELECT root_id FROM joined")} if has(source, "joined") else set()
+        roots = [dict(r) for r in source.execute("SELECT * FROM roots ORDER BY id") if r["id"] not in away]
+        who = hashlib.sha256(("%r %s" % (roots[0]["started"], roots[0]["path"])).encode()).hexdigest()[:16] if roots else ""
+        tables = {t for t in ("proofs", "marks", "places", "clocks", "taken") if has(source, t)}
+        mine = db.execute("SELECT 1 FROM roots").fetchone()
+        if not roots or mine and marks.identity(db) == marks.identity(source):
+            raise Refused("That is the list of this work folder itself." if roots else "That list is empty.")
+    finally:
+        source.close()
+    db.commit()
+    db.execute("ATTACH DATABASE ? AS other", (str(path),))
+    if facts:
+        db.execute("ATTACH DATABASE ? AS learned", (str(facts),))
+    try:
+        db.execute("BEGIN")
+        closed.listing(db)
+        name = computer or _free_name(db, roots[0]["computer"], who)
+        files = sum(_one(job, r, who, name, tables, bool(facts)) for r in roots)
+        db.execute("DELETE FROM main.places WHERE source = ?", (who,))
+        if "places" in tables:      # what the person said there about folders that aren't linked
+            db.execute("INSERT OR IGNORE INTO main.places SELECT CASE computer WHEN ? THEN ? ELSE computer END, place, state, ? FROM other.places WHERE source = ''", (roots[0]["computer"], name, who))
+        db.commit()
+        return name, files
+    except BaseException:
+        db.rollback()
+        raise
+    finally:
+        db.execute("DETACH DATABASE other")
+        if facts:
+            db.execute("DETACH DATABASE learned")
+
+
+def has(db, table):
+    return bool(db.execute("SELECT 1 FROM sqlite_master WHERE name = ?", (table,)).fetchone())
+
+
+def _free_name(db, name, who):
+    """Two computers can have one name, and each needs its own on the maps."""
+    taken = {r[0] for r in db.execute("SELECT computer FROM roots WHERE id NOT IN (SELECT root_id FROM joined WHERE source = ?)", (who,))}
+    before = db.execute("SELECT r.computer FROM joined j JOIN roots r ON r.id = j.root_id WHERE j.source = ?", (who,)).fetchone()
+    if before:
+        return before[0]
+    number, free = 2, name
+    while free in taken:
+        free, number = "%s %d" % (name, number), number + 1
+    return free
+
+
+def _one(job, r, who, computer, tables, facts):
+    """Takes in one listed folder. Everything happens in one step, so a stop leaves the older list as it was."""
+    db = job.db
+    known = db.execute("SELECT root_id FROM joined WHERE source = ? AND source_root = ?", (who, r["id"])).fetchone()
+    # Two Macs both have a folder "/", so the name of the computer goes before it. joined.path has the plain one.
+    path = "%s: %s" % (computer, r["path"])
+    if known:
+        root = known[0]
+        db.execute("UPDATE roots SET path = ?, label = ?, computer = ?, started = ?, finished = ? WHERE id = ?", (path, r["label"], computer, r["started"], r["finished"], root))
+        db.execute("UPDATE joined SET path = ?, taken = ? WHERE root_id = ?", (r["path"], time.time(), root))
+    else:
+        root = db.execute("INSERT INTO roots (path, label, computer, started, finished) VALUES (?, ?, ?, ?, ?)", (path, r["label"], computer, r["started"], r["finished"])).lastrowid
+        db.execute("INSERT INTO joined VALUES (?, ?, ?, ?, ?)", (root, who, r["id"], r["path"], time.time()))
+    for table in ("new_dir", "new_file"):
+        db.execute("CREATE TEMP TABLE IF NOT EXISTS %s (theirs INTEGER PRIMARY KEY, ours INTEGER UNIQUE)" % table)
+        db.execute("DELETE FROM %s" % table)
+    job.check("Joining the folders of %s" % computer)
+    # A folder or file that was in the older list keeps its number, because answers and readings point to it.
+    after = db.execute("SELECT COALESCE(MAX(id), 0) FROM main.dirs").fetchone()[0]
+    db.execute("CREATE TEMP TABLE IF NOT EXISTS old_dir (path TEXT PRIMARY KEY, id INTEGER)")
+    db.execute("DELETE FROM old_dir")
+    db.execute("INSERT INTO old_dir SELECT path, id FROM main.dirs WHERE root_id = ?", (root,))
+    db.execute("INSERT INTO new_dir SELECT d.id, COALESCE(o.id, d.id + ?) FROM other.dirs d LEFT JOIN old_dir o ON o.path = d.path WHERE d.root_id = ?", (after, r["id"]))
+    after = db.execute("SELECT COALESCE(MAX(id), 0) FROM main.files").fetchone()[0]
+    db.execute("INSERT INTO new_file SELECT f.id, COALESCE(o.id, f.id + ?) FROM other.files f JOIN new_dir d ON d.theirs = f.dir_id "
+               "LEFT JOIN main.files o ON o.dir_id = d.ours AND o.name = f.name", (after,))
+    job.check()
+    here = "SELECT f.id FROM main.files f JOIN main.dirs d ON d.id = f.dir_id WHERE d.root_id = %d" % root
+    for table in ABOUT_FILES:
+        db.execute("DELETE FROM main.%s WHERE file_id IN (%s)" % (table, here))
+    db.execute("DELETE FROM main.files WHERE id IN (%s)" % here)
+    db.execute("DELETE FROM main.dirs WHERE root_id = ?", (root,))
+    db.execute("INSERT INTO main.dirs (id, root_id, parent_id, name, path, raw_path, depth, modified, state, why, secret, bundle_id, bundle_kind) "
+               "SELECT n.ours, ?, p.ours, d.name, d.path, d.raw_path, d.depth, d.modified, CASE d.state WHEN 'pending' THEN 'skipped' ELSE d.state END, d.why, d.secret, b.ours, d.bundle_kind "
+               "FROM other.dirs d JOIN new_dir n ON n.theirs = d.id LEFT JOIN new_dir p ON p.theirs = d.parent_id LEFT JOIN new_dir b ON b.theirs = d.bundle_id ORDER BY d.id", (root,))
+    job.check("Joining the files of %s" % computer)
+    db.execute("INSERT INTO main.files (id, dir_id, name, raw_name, ext, kind, size, modified, created, secret, cloud, sidecar, hard_link) "
+               "SELECT n.ours, d.ours, f.name, f.raw_name, f.ext, f.kind, f.size, f.modified, f.created, f.secret, ?, f.sidecar, ? || ':' || f.hard_link "
+               "FROM other.files f JOIN new_file n ON n.theirs = f.id JOIN new_dir d ON d.theirs = f.dir_id ORDER BY f.id", (ELSEWHERE, who))
+    db.execute("INSERT INTO main.reads SELECT n.ours, t.hash, t.whole, t.failed FROM other.reads t JOIN new_file n ON n.theirs = t.file_id WHERE t.hash IS NOT NULL OR t.failed IS NOT NULL")
+    db.execute("INSERT INTO main.looked SELECT n.ours, t.found FROM other.looked t JOIN new_file n ON n.theirs = t.file_id")
+    if "proofs" in tables:
+        db.execute("INSERT OR IGNORE INTO main.reasons (rule, text) SELECT rule, text FROM other.reasons WHERE id IN (SELECT was FROM other.proofs)")
+        db.execute("INSERT INTO main.proofs (file_id, sha1, listed, failed, sign, was) SELECT n.ours, t.sha1, t.listed, t.failed, t.sign, m.id FROM other.proofs t JOIN new_file n ON n.theirs = t.file_id "
+                   "LEFT JOIN other.reasons o ON o.id = t.was LEFT JOIN main.reasons m ON m.rule = o.rule AND m.text = o.text")
+    db.execute("DELETE FROM main.clocks WHERE root_id = ?", (root,))
+    if "clocks" in tables:
+        db.execute("INSERT INTO main.clocks SELECT ?, jumps FROM other.clocks WHERE root_id = ?", (root, r["id"]))
+    if "taken" in tables:
+        db.execute("INSERT INTO main.taken SELECT n.ours, t.made, t.failed, %s FROM other.taken t JOIN new_file n ON n.theirs = t.file_id" % ("t.camera" if any(c[1] == "camera" for c in db.execute("PRAGMA other.table_info(taken)")) else "NULL"))
+    if facts:
+        db.execute("INSERT INTO main.brought SELECT n.ours, t.facts FROM learned.known t JOIN new_file n ON n.theirs = t.file_id")
+    # What was answered here since the last time stands; the other computer's answers fill the rest.
+    db.execute("INSERT OR IGNORE INTO main.answers (root_id, folder, names, answer, confidence, reason, who) "
+               "SELECT ?, folder, names, answer, confidence, reason, who FROM other.answers WHERE root_id = ? ORDER BY id", (root, r["id"]))
+    if "marks" in tables:
+        db.execute("INSERT OR IGNORE INTO main.marks SELECT ?, folder, deep, name, ext, rule, text, answer FROM other.marks WHERE root_id = ?", (root, r["id"]))
+    return db.execute("SELECT COUNT(*) FROM new_file").fetchone()[0]
+
+
+def shown_as(db):
+    """{root number: (name on the maps, folder, computer or None when it is this one)}, each name different."""
+    away = {r["root_id"]: r["path"] for r in db.execute("SELECT root_id, path FROM joined")} if has(db, "joined") else {}
+    rows = [dict(r, path=away.get(r["id"], r["path"])) for r in db.execute("SELECT id, label, path, computer FROM roots ORDER BY id")]
+    several = len({r["computer"] for r in rows}) > 1
+    names, out = set(), {}
+    for r in rows:
+        name = r["label"]
+        whole = re.match(r"^(/|[A-Za-z]:\\?)$", r["path"])
+        if several:
+            name = r["computer"] if whole and r["path"] in ("/", "C:", "C:\\", "c:\\") else "%s, %s" % (r["computer"], name)
+        if name in names or sum(o["label"] == r["label"] and o["computer"] == r["computer"] for o in rows) > 1:
+            name = "%s (%s)" % (name, r["path"])
+        while name in names:
+            name += "'"
+        names.add(name)
+        out[r["id"]] = (name, r["path"], r["computer"] if r["id"] in away else None)
+    return out

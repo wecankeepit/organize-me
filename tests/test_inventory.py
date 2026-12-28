@@ -6,7 +6,8 @@ import unittest
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(REPO))
+sys.path[:0] = [str(REPO), str(REPO / "tests")]
+import tidy  # noqa: E402,F401
 from organize_me import inventory, naming  # noqa: E402
 
 

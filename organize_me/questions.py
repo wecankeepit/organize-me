@@ -96,6 +96,18 @@ def _folders_named(db, root, path):
         if shape(r["name"]) == name]
 
 
+def divided(counts):
+    """Has a folder been sorted into the person's own files and others, both in some number? {answer: files}"""
+    own, other = counts.get("mine", 0), counts.get("theirs", 0)
+    return min(own, other) >= 20 and min(own, other) >= 0.02 * (own + other)
+
+
+def _is_divided(db, root, folder):
+    """Counts only the files that lie directly in the folder: folders inside it may well differ from each other."""
+    return divided(dict(db.execute("SELECT s.answer, COUNT(*) FROM sorted s JOIN files f ON f.id = s.file_id JOIN dirs d ON d.id = f.dir_id "
+                                   "WHERE d.root_id = ? AND d.path = ? GROUP BY 1", (root, folder)).fetchall()))
+
+
 def add_answers(db, lines, who="claude"):
     """Each line is JSON: folder, answer, reason, and if wanted root, names (*.pdf) and confidence."""
     if who not in ("claude", "person"):
@@ -109,15 +121,22 @@ def add_answers(db, lines, who="claude"):
             a = json.loads(line)
             root = a.get("root") or (roots[0] if len(roots) == 1 else None)
             confidence = float(a.get("confidence", 1.0 if who == "person" else 0.8))
-            row = (root, a["folder"].strip("/"), a.get("names") or "*", a["answer"], confidence, a["reason"], who)
+            row = (root, a["folder"].strip("/"), a.get("names") or "*", a["answer"], confidence, a.get("reason", "") if a["answer"] == "forget" else a["reason"], who)
         except (ValueError, KeyError, TypeError, AttributeError) as error:
             raise Refused("Line %d could not be read (%s). Nothing was saved." % (number, error))
-        if row[3] not in ("mine", "theirs", "unsure") or not 0 <= confidence <= 1:
-            raise Refused("Line %d needs an answer of mine, theirs or unsure and a confidence of 0 to 1. Nothing was saved." % number)
+        if row[3] not in ("mine", "theirs", "unsure", "collected", "forget") or not 0 <= confidence <= 1:
+            raise Refused("Line %d needs an answer of mine, theirs, unsure, collected or forget and a confidence of 0 to 1. Nothing was saved." % number)
         folders = _folders_named(db, root, row[1])
         if not folders:
             raise Refused("Line %d names a folder that is not in the inventory: %s. Nothing was saved." % (number, row[1]))
+        if who == "claude" and row[2] == "*" and row[3] not in ("unsure", "forget"):
+            for folder in folders:
+                if _is_divided(db, root, folder):
+                    raise Refused("Line %d gives one answer for a mixed folder that is already sorted into the person's own files and others: %s. Say with names, "
+                                  "such as 01*.jpg, which files it is about. Nothing was saved." % (number, folder or "the top folder"))
         rows += [(root, folder) + row[2:] for folder in folders]
-    db.executemany("INSERT OR REPLACE INTO answers (root_id, folder, names, answer, confidence, reason, who) VALUES (?, ?, ?, ?, ?, ?, ?)", rows)
+    # "forget" takes back an earlier answer for the same folder and names, so that the rules decide again.
+    db.executemany("DELETE FROM answers WHERE root_id = ? AND folder = ? AND names = ? AND who = ?", [r[:3] + r[-1:] for r in rows if r[3] == "forget"])
+    db.executemany("INSERT OR REPLACE INTO answers (root_id, folder, names, answer, confidence, reason, who) VALUES (?, ?, ?, ?, ?, ?, ?)", [r for r in rows if r[3] != "forget"])
     db.commit()
     return len(rows)

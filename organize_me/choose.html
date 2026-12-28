@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'">
+<title>Choose folders for Claude</title>
+<style>
+:root { color-scheme: light dark; --page: light-dark(#fff, #161718); --ink: light-dark(#17191c, #ececec); --soft: light-dark(#5d6168, #a3a7ad); --line: light-dark(#d9dce0, #35383c); --field: light-dark(#f2f3f5, #232528); --act: light-dark(#1757ac, #84b9f3); --act-ink: light-dark(#fff, #10151b); }
+* { box-sizing: border-box; min-width: 0; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width: 760px; margin: 0 auto; padding: 32px 20px 120px; }
+h1 { font-size: 27px; line-height: 1.2; margin: 0 0 10px; letter-spacing: -.015em; }
+h2 { font-size: 17px; margin: 30px 0 4px; display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+p { margin: 0 0 12px; }
+ul { list-style: none; margin: 0; padding: 0; }
+li { border-top: 1px solid var(--line); }
+li label, .out li { display: flex; gap: 12px; padding: 9px 0; align-items: baseline; }
+li label { cursor: pointer; }
+input { width: 17px; height: 17px; flex: none; accent-color: var(--act); transform: translateY(3px); }
+small { display: block; color: var(--soft); font-size: 14px; overflow-wrap: anywhere; }
+b { overflow-wrap: anywhere; }
+details { margin-top: 30px; } #off { margin: 0 0 20px; }
+summary { cursor: pointer; font-weight: 600; }
+button { font: inherit; color: inherit; background: none; border: 1px solid var(--line); border-radius: 6px; padding: 7px 14px; cursor: pointer; }
+h2 button { font-size: 14px; font-weight: 400; padding: 3px 10px; }
+button.go { background: var(--act); color: var(--act-ink); border-color: var(--act); font-weight: 600; }
+button:disabled { opacity: .45; cursor: default; }
+:focus-visible { outline: 2px solid var(--act); outline-offset: 2px; }
+.note { background: var(--field); border-radius: 8px; padding: 14px 16px; margin: 18px 0; }
+.note p:last-child { margin: 0; }
+.bar { position: fixed; inset: auto 0 0; background: var(--page); border-top: 1px solid var(--line); }
+.bar > div { max-width: 760px; margin: 0 auto; padding: 12px 20px; display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; }
+.bar label { flex: 1 1 100%; display: flex; gap: 10px; align-items: baseline; }
+ol { padding-left: 22px; } ol li { border: 0; padding: 4px 0; }
+code { background: var(--field); border-radius: 4px; padding: 2px 6px; overflow-wrap: anywhere; font-size: 14.5px; }
+</style>
+</head>
+<body>
+<main id="choose">
+  <h1>Which folders may Claude use?</h1>
+  <p>Untick what you don’t want on the list. Nothing is saved until you press the button. organize-me then makes one folder that names the ticked ones, so you link that one instead of each by itself.</p>
+  <div class="note">
+    <p><b>What this gives Claude:</b> it can read everything in the ticked folders without asking. Whether it asks before it changes something depends on the mode you choose in the app. organize-me never changes your files.</p>
+    <p><b>What it doesn’t do:</b> leaving a folder out doesn’t keep Claude from reading it in every mode. This list is not a privacy control.</p>
+  </div>
+  <p id="trouble" class="note" role="alert" hidden></p>
+  <div id="groups"></div>
+  <details id="left" class="out"><summary></summary><p>You can still link one of these by hand, if the app accepts it. Hidden folders, system folders and programs’ own folders are left out too, and so are loose files directly in your user folder or at the top of a drive.</p><ul></ul></details>
+</main>
+<div class="bar" id="bar"><div>
+  <label id="agree" hidden><input type="checkbox" id="agreed"><span>There is a settings file from before. Change its list of folders. Everything else in it stays.</span></label>
+  <span id="count" role="status"></span><button class="go" id="save">Make the folder</button>
+</div></div>
+<main id="done" hidden>
+  <h1>One step is left, in the Claude app</h1>
+  <p>This folder now names <span id="many"></span>:</p>
+  <p><code id="target"></code> <button id="copy">Copy</button></p>
+  <details id="off" class="out" hidden><summary></summary><ul></ul></details>
+  <h2>If you use a project</h2>
+  <ol>
+    <li>Open the project, then <b>Project settings</b> (the gear at the top).</li>
+    <li>Choose <b>Environment</b>. Under <b>Your computer</b>, choose <b>Add</b>, then <b>Add folder</b>, and pick the folder above.</li>
+    <li>In the project’s chat, say <b>“organize my files, from organize-me folders on this computer”</b>.</li>
+  </ol>
+  <h2>If you don’t use a project</h2>
+  <ol>
+    <li>Start a new session in the <b>Code</b> tab. Choose <b>Local</b>, and the folder above.</li>
+    <li>Say <b>“organize my files”</b>.</li>
+  </ol>
+  <p>If the app asks whether you trust the folder, that question is about all the folders on the list.</p>
+  <p>To change the list, start “Choose folders” again. You can close this page.</p>
+</main>
+<script type="application/json" id="data">{{data}}</script>
+<script>
+const $ = (id) => document.getElementById(id);
+const d = JSON.parse($("data").textContent);
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter((k) => k != null)); return e; };
+const boxes = [];
+const before = new Set(d.before);
+const row = (path, name, on, small) => {
+  const box = el("input", { type: "checkbox", checked: on, value: path });
+  boxes.push(box);
+  return el("li", {}, el("label", {}, box, el("span", {}, el("b", {}, name), el("small", {}, small))));
+};
+const good = d.rows.filter((r) => !r.why);
+for (const group of new Set(good.map((r) => r.group))) {
+  const mine = good.filter((r) => r.group === group);
+  const list = el("ul", {}, ...mine.map((r) => row(r.path, r.name, !d.exists || before.has(r.path), d.exists && !before.has(r.path) ? `${r.path} (not on the list so far)` : r.path)));
+  const all = el("button", { type: "button", onclick: () => { const b = [...list.querySelectorAll("input")]; const on = b.some((x) => !x.checked); b.forEach((x) => (x.checked = on)); count(); } }, "All or none");
+  $("groups").append(el("section", {}, el("h2", {}, el("span", {}, group), all), list));
+}
+if (d.others.length) $("groups").append(el("section", {}, el("h2", {}, "Already in the settings file"), el("ul", {}, ...d.others.map((p) => row(p, p, true, "organize-me didn’t suggest this one")))));
+if (!good.length) $("groups").append(el("p", {}, "No folder was found that can be named."));
+const out = d.rows.filter((r) => r.why);
+$("left").hidden = !out.length;
+$("left").querySelector("summary").textContent = `Left out: ${out.length} ${out.length === 1 ? "folder" : "folders"}`;
+$("left").querySelector("ul").append(...out.map((r) => el("li", {}, el("span", {}, el("b", {}, r.path), el("small", {}, `${r.why}.`)))));
+$("trouble").hidden = !d.trouble;
+$("trouble").textContent = d.trouble;
+$("agree").hidden = !d.exists || !!d.trouble;
+const folders = (n) => `${n} ${n === 1 ? "folder" : "folders"}`;
+function count() {
+  const n = boxes.filter((b) => b.checked).length;
+  $("count").textContent = `${folders(n)} ticked, and organize-me’s own folder`;
+  $("save").disabled = !n || !!d.trouble || (d.exists && !$("agreed").checked);
+}
+addEventListener("change", count);
+$("save").addEventListener("click", async () => {
+  $("save").disabled = true;
+  const chosen = boxes.filter((b) => b.checked).map((b) => b.value);
+  let said;
+  try {
+    said = await (await fetch("save", { method: "POST", body: JSON.stringify({ folders: chosen, agreed: $("agreed").checked }) })).json();
+  } catch {
+    said = { problem: "The program was closed. Start “Choose folders” again." };
+  }
+  if (!said.saved) {
+    $("trouble").hidden = false;
+    $("trouble").textContent = `Nothing was saved. ${said.problem ?? ""}`;
+    $("trouble").scrollIntoView();
+    return count();
+  }
+  $("choose").hidden = $("bar").hidden = true;
+  $("done").hidden = false;
+  // What the settings file holds now, as the program says, and what was left out by hand.
+  const saved = new Set(said.saved);
+  $("many").textContent = `${folders(said.saved.filter((p) => p !== d.program).length)}, and organize-me’s own`;
+  const off = boxes.map((b) => b.value).filter((p) => !saved.has(p));
+  $("off").hidden = !off.length;
+  $("off").querySelector("summary").textContent = `Not on the list, because you unticked ${off.length === 1 ? "it" : "them"}: ${folders(off.length)}`;
+  $("off").querySelector("ul").append(...off.map((p) => el("li", {}, p)));
+  $("target").textContent = d.target;
+  scrollTo(0, 0);
+});
+$("copy").addEventListener("click", () => navigator.clipboard.writeText(d.target).then(() => ($("copy").textContent = "Copied")));
+if (d.exists) $("save").textContent = "Save the list";
+count();
+</script>
+</body>
+</html>

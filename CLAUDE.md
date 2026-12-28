@@ -7,10 +7,14 @@ run the commands yourself, and talk about their files, not about the program.
 **When they say "show me the example"**, follow "Try it on invented files" in [docs/facets.md](docs/facets.md) and open the page for them.
 
 - organize-me never moves, renames, changes or deletes a person's files, and writes nothing in the folders it lists.
-- What you read goes to Claude. Say so before you read the names of their files.
+- What you read goes to Claude: names and folders, the first pages of some files, and small versions of some pictures. A scan without text goes as a picture of its first page. Say so before you read any, and keep closed what they want closed.
+- Records about other people, such as patients, pupils or clients, stay closed until the person decides. Ask about such folders before you read any file. The program misses some.
+- Before you read the text of files, look over the names of their folders. Those that suggest other people's or an employer's work stay back until the person decides. If your safety filter refuses a packet, don't send it again: docs/steps.md says what to do.
+- If a small model on another of their computers writes descriptions, names and first pages of files travel there. Say so before that too, and have the copies deleted when the answers are back.
 - Lists, labels and maps of their files stay on their computer, in `private/` or a work folder they chose. git ignores them; never force-add them
   or put them in a published page.
 - The maps are the point: many ways to see the same files, and no single one has to win.
 
-To change the program: Python 3.9 or newer with nothing to install. [INVENTORY.md](INVENTORY.md) describes the file it writes.
+To change the program: Python 3.9 or newer with nothing to install. [INVENTORY.md](INVENTORY.md) describes the file it writes,
+and [docs/understanding.md](docs/understanding.md) how files are read by content.
 Tests: `python3 -m unittest discover tests`, with invented files only.

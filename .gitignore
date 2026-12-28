@@ -10,6 +10,8 @@
 *.labels.*
 *.map.json
 *.map.html
+list-of-*.zip
+*.partial
 inventory*.json
 inventory*.jsonl
 inventory*.ndjson
@@ -45,3 +47,9 @@ maps.html
 node_modules/
 __pycache__/
 *.log
+
+# Contents of real files on their way to a reader
+to-read*
+to-compare*
+to-see*
+to-describe*

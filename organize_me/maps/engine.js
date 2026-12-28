@@ -15,6 +15,8 @@ const Engine = (() => {
   const MEASURES = ["size", "files", "keep"];
   /** Mine, unsure and theirs, as the sorter answered. */
   const KEEP_WEIGHT = [1, 0.5, 0];
+  /** From elsewhere, but chosen and kept by the person. */
+  const COLLECTED = 3;
   /** Above this many cells, a hash map finds the groups instead of a table. */
   const TABLE_CELLS = 1 << 23;
 
@@ -182,7 +184,13 @@ const Engine = (() => {
   /** What one file adds under a measure. With `data.once`, a file already stands for all its copies. */
   function weightOf(data, measure) {
     if (measure === "files") return () => 1;
-    if (measure === "keep") return (i) => KEEP_WEIGHT[data.whose[i]] / (data.once ? 1 : Math.max(1, data.copies[i]));
+    if (measure === "keep") {
+      // Each item of a collection exists elsewhere and only the choice doesn't, so a whole collection counts as one file.
+      const code = data.facet.when?.code;
+      const sizes = new Map();
+      for (let i = 0; i < data.n; i++) if (data.whose[i] === COLLECTED) sizes.set(code?.[i], (sizes.get(code?.[i]) ?? 0) + 1);
+      return (i) => (data.whose[i] === COLLECTED ? 1 / sizes.get(code?.[i]) : KEEP_WEIGHT[data.whose[i]] / (data.once ? 1 : Math.max(1, data.copies[i])));
+    }
     return (i) => data.size[i];
   }
 
@@ -271,7 +279,7 @@ const Engine = (() => {
       const hash = table ? null : new Map();
       for (let i = 0; i < n; i++) {
         const at = cur[i];
-        if (at < 0) continue;
+        if (at < 0 || nodes[at].collected) continue; // a collection stays one box
         const v = map[code[i]];
         // The value ends above this depth, so the file stays in the group it is in.
         if (above && above[code[i]] === v) continue;
@@ -279,7 +287,7 @@ const Engine = (() => {
         let id = table ? table[cell] : hash.get(cell);
         if (!id) {
           id = nodes.length;
-          nodes.push({ id, parent: at, f: f.id, d, v, only: v !== NONE && f.depth[v] < d });
+          nodes.push({ id, parent: at, f: f.id, d, v, only: v !== NONE && f.depth[v] < d, collected: !!f.collected?.has(v) });
           if (table) table[cell] = id;
           else hash.set(cell, id);
         }

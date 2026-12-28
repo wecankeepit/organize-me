@@ -13,9 +13,9 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from . import inventory
+from . import closed, inventory
 
-DEFAULTS = {"pause": "02:30-06:00", "timezone": "", "max_gb": "5"}
+DEFAULTS = {"pause": "02:30-06:00", "timezone": "", "max_gb": "5", "cloud_names": "no", "series_names": "yes"}
 STALE = 60  # seconds without a sign of life before another computer's job counts as gone
 
 
@@ -107,6 +107,8 @@ class Job:
         self.clock = clock or (lambda: datetime.now(self.zone))
         self.progress, self.state = "", "running"
         self.asked = False
+        self.told = []          # what the sorter said about working copies
+        self.missed = set()     # listed folders that have work left and could not be reached
         self.uses_drive = True
         self._next = self._next_size = self._next_word = 0
         self._over = threading.Event()
@@ -140,12 +142,14 @@ class Job:
             self._beat()
             self._thread = threading.Thread(target=self._beating, daemon=True)
             self._thread.start()
+            closed.guard = closed.Guard(self.db, self.work)
         except BaseException:
             self._unlock()
             raise
         return self
 
     def __exit__(self, kind, error, trace):
+        closed.guard = None
         try:
             if kind is None or issubclass(kind, Stopped):
                 self.db.commit()

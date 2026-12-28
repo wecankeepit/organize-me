@@ -1,12 +1,14 @@
-"""The only place that opens a person's files. It opens few, reads little, and only when names don't say enough."""
+"""Opens a person's files to compare them and to see where they came from. Only this file and contents.py open any.
+
+It opens few, reads little, and only when names don't say enough."""
 import hashlib
 import json
 import os
 import re
 import stat
 
-from . import flat, inventory
-from .scan import cloud_only, disk_path, is_link, need_drive
+from . import closed, flat, inventory, keys, projects
+from .scan import cloud_only, disk_path, is_link, need_drive, unplugged
 
 PIECE = 64 * 1024
 SMALL = 4096          # below this, equal sizes mean little, so the folder's name must match as well
@@ -16,7 +18,8 @@ GIT_URL = re.compile(r"^\s*url\s*=\s*(\S+)", re.M)
 
 
 def open_quietly(path):
-    """Open for reading, without even marking the file as read where the computer allows that."""
+    """Open for reading, without even marking the file as read where the computer allows that. Every file of the person's is opened here, or by a program after check_file."""
+    closed.check(path)
     flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
     if hasattr(os, "O_NOATIME"):
         try:
@@ -26,15 +29,23 @@ def open_quietly(path):
     return os.open(path, flags)
 
 
-def pieces(path, size):
-    """The start, middle and end of a file, or all of it when it is small. Returns (bytes, read everything)."""
+def check_file(path, size):
+    """Refuse what must not be opened: links, devices, files that are only in the cloud, files that have changed, and all that stays closed."""
+    closed.check(path)
     info = os.lstat(path)
     if is_link(info) or not stat.S_ISREG(info.st_mode) or cloud_only(info):
         raise ValueError("Not a file that can be opened here")
     if info.st_size != size:
         raise ValueError("Changed since it was listed")
-    handle = open_quietly(path)
-    with os.fdopen(handle, "rb", buffering=0) as file:
+    if closed.guard and closed.guard.asks(path):
+        with os.fdopen(open_quietly(path), "rb", buffering=0) as file:
+            closed.guard.told(path, file.read(keys.HEAD))
+
+
+def pieces(path, size):
+    """The start, middle and end of a file, or all of it when it is small. Returns (bytes, read everything)."""
+    check_file(path, size)
+    with os.fdopen(open_quietly(path), "rb", buffering=0) as file:
         whole = size <= 3 * PIECE
         found = []
         for start, length in [(0, size)] if whole else [(0, PIECE), (size // 2, PIECE), (size - PIECE, PIECE)]:
@@ -52,7 +63,7 @@ def _groups(db):
     """Files of the same size, one size at a time. Never yields a size that only one file has."""
     group = []
     for row in db.execute(
-            "SELECT f.id, f.size, f.name, f.ext, f.modified, f.hard_link, f.cloud, COALESCE(f.secret, d.secret) AS secret, "
+            "SELECT f.id, f.size, f.name, f.ext, f.modified, f.hard_link, f.cloud, f.dir_id, COALESCE(f.secret, d.secret) AS secret, "
             "CASE WHEN f.size < %d THEN d.name ELSE '' END AS folder, COALESCE(s.answer, 'unsure') AS answer "
             "FROM files f JOIN dirs d ON d.id = f.dir_id LEFT JOIN sorted s ON s.file_id = f.id "
             "WHERE f.size > 0 AND f.sidecar = 0 AND f.kind NOT IN ('link', 'special') ORDER BY f.size" % SMALL):
@@ -121,16 +132,16 @@ def _join_twins(clusters, twin):
     return joined
 
 
-def _to_open(cluster):
+def _to_open(cluster, shut):
     """The one file of a cluster to open, or None when all of them must stay closed."""
     for row in cluster:
-        if not row["secret"] and not row["cloud"]:
+        if not row["secret"] and not row["cloud"] and row["dir_id"] not in shut:
             return row
     return None
 
 
-def find_copies(job):
-    """Copies, from names first. Opens a file only if another of the same size and ending has a different name or date."""
+def find_copies(job, names_only=False):
+    """Copies, from names first. Opens a file only if another of the same size and ending has a different name or date, and none with `names_only`."""
     db = job.db
     job.uses_drive = False
     job.check("Comparing sizes and names")
@@ -143,14 +154,14 @@ def find_copies(job):
     db.execute("DELETE FROM reads WHERE hash IS NULL AND failed IS NULL")
     db.commit()
     twin = _twins(db)
-    waiting = []
+    waiting, shut = [], closed.by_person(job)
     for group in _groups(db):
         job.check()
         clusters = _join_twins(_same_name(group), twin)
         if len(clusters) < 2 or group[0]["size"] < WORTH_OPENING or all(r["answer"] == "theirs" for r in group):
             continue
         some_unsure = any(r["answer"] == "unsure" for r in group)
-        chosen = [_to_open(c) for c in clusters if some_unsure or any(r["answer"] != "theirs" for r in c)]
+        chosen = [_to_open(c, shut) for c in clusters if some_unsure or any(r["answer"] != "theirs" for r in c)]
         by_ending = {}  # a renamed copy keeps its ending, so .jpg is never compared with .pdf
         for r in chosen:
             if r:
@@ -160,20 +171,27 @@ def find_copies(job):
                 waiting += same
     db.executemany("INSERT OR IGNORE INTO reads (file_id) VALUES (?)", waiting)
     db.commit()
-    _read_waiting(job)
+    if names_only:
+        left = db.execute("SELECT COUNT(*) FROM reads WHERE hash IS NULL AND failed IS NULL").fetchone()[0]
+        job.say("No file was opened. `run` without --names-only would open up to %s files, to compare them with others of the same size." % format(left, ","))
+    else:
+        _read_waiting(job)
     _save_groups(job)
 
 
 def _read_waiting(job):
     db = job.db
-    left = db.execute("SELECT COUNT(*) FROM reads WHERE hash IS NULL AND failed IS NULL").fetchone()[0]
+    away = unplugged(db)
+    waiting = ("FROM reads r JOIN files f ON f.id = r.file_id JOIN dirs d ON d.id = f.dir_id WHERE r.hash IS NULL AND r.failed IS NULL AND d.root_id %s IN (%s)")
+    here, there = (waiting % (word, ",".join(map(str, away))) for word in ("NOT", ""))
+    job.missed.update(r[0] for r in db.execute("SELECT DISTINCT d.root_id " + there))
+    left = db.execute("SELECT COUNT(*) " + here).fetchone()[0]
     total, last = left, -1
     job.uses_drive = True
     while left:
         job.check("%s of %s files left to compare" % (format(left, ","), format(total, ",")))
         row = db.execute(  # in the order of the scan, so the drive moves little
-            "SELECT f.id, f.size, f.name, f.raw_name, d.path, d.raw_path, d.root_id FROM reads r JOIN files f ON f.id = r.file_id "
-            "JOIN dirs d ON d.id = f.dir_id WHERE r.hash IS NULL AND r.failed IS NULL AND r.file_id > ? ORDER BY r.file_id LIMIT 1", (last,)).fetchone()
+            "SELECT f.id, f.size, f.name, f.raw_name, d.path, d.raw_path, d.root_id " + here + " AND r.file_id > ? ORDER BY r.file_id LIMIT 1", (last,)).fetchone()
         if row is None:
             break
         root = db.execute("SELECT * FROM roots WHERE id = ?", (row["root_id"],)).fetchone()
@@ -256,34 +274,50 @@ def git_owner(url):
 
 def look(job):
     """Open the few small files that tell where something came from: git settings, and a Mac's notes on downloads."""
-    db = job.db
+    db, shut = job.db, closed.by_person(job)
     job.uses_drive = True
     todo = [r[0] for r in db.execute(
-        "SELECT f.id FROM files f JOIN dirs d ON d.id = f.dir_id LEFT JOIN sorted s ON s.file_id = f.id "
+        "SELECT f.id, f.dir_id FROM files f JOIN dirs d ON d.id = f.dir_id LEFT JOIN sorted s ON s.file_id = f.id "
         "LEFT JOIN looked l ON l.file_id = f.id "
-        "WHERE l.file_id IS NULL AND d.name = '.git' AND f.name = 'config' AND f.cloud = 0 AND f.size < 65536 "
-        "AND f.kind != 'link' AND COALESCE(s.answer, '') != 'theirs'")]
+        "WHERE l.file_id IS NULL AND (f.name = 'config' AND f.size < 65536 AND d.name = '.git' OR f.name = '.git' AND f.size < 4096 OR "
+        "f.name = 'index' AND f.size < 100000000 AND (d.name = '.git' OR d.path LIKE '%.git/worktrees/%' OR d.path LIKE '%.git/modules/%')) AND f.cloud = 0 "
+        "AND f.kind != 'link' AND (COALESCE(s.answer, '') != 'theirs' OR f.name = '.git') AND d.secret IS NULL") if r[1] not in shut]
     todo += [r[0] for r in db.execute(
-        "SELECT f.id FROM files o JOIN sorted s ON s.file_id = o.id AND s.answer = 'unsure' "
+        "SELECT f.id, f.dir_id FROM files o JOIN sorted s ON s.file_id = o.id AND s.answer = 'unsure' "
         "JOIN dirs d ON d.id = o.dir_id JOIN files f ON f.dir_id = o.dir_id AND f.name = '._' || o.name "
         "LEFT JOIN looked l ON l.file_id = f.id "
         "WHERE l.file_id IS NULL AND f.sidecar = 1 AND f.cloud = 0 AND f.kind != 'link' AND o.sidecar = 0 "
-        "AND f.secret IS NULL AND d.secret IS NULL")]
+        "AND f.secret IS NULL AND d.secret IS NULL") if r[1] not in shut]
     todo.sort()
+    away = unplugged(db)
+    if away:
+        lies = {i: db.execute("SELECT d.root_id FROM files f JOIN dirs d ON d.id = f.dir_id WHERE f.id = ?", (i,)).fetchone()[0] for i in todo}
+        job.missed.update(away & set(lies.values()))
+        todo = [i for i in todo if lies[i] not in away]
     for at, file_id in enumerate(todo):
         job.check("%s of %s small notes left to read" % (format(len(todo) - at, ","), format(len(todo), ",")))
         row = db.execute("SELECT f.name, f.raw_name, f.size, f.sidecar, d.path, d.raw_path, d.root_id FROM files f JOIN dirs d ON d.id = f.dir_id WHERE f.id = ?", (file_id,)).fetchone()
         root = db.execute("SELECT * FROM roots WHERE id = ?", (row["root_id"],)).fetchone()
         found = {}
         try:
-            data, _ = pieces(disk_path(root["path"], row["path"], row["raw_path"], row["name"], row["raw_name"]), row["size"])
-            if row["sidecar"]:
+            path = disk_path(root["path"], row["path"], row["raw_path"], row["name"], row["raw_name"])
+            if row["name"] == "index":
+                check_file(path, row["size"])
+                with os.fdopen(open_quietly(path), "rb") as file:
+                    found = {"tracked": projects.tracked(file.read())}
+                db.execute("INSERT OR REPLACE INTO looked VALUES (?, ?)", (file_id, json.dumps(found)))
+                continue
+            data, _ = pieces(path, row["size"])
+            if row["name"] == ".git":
+                way = re.match(rb"gitdir: *([^\r\n]+)", data)
+                found = {"gitdir": way[1].decode("utf-8", "replace").strip()} if way else {}
+            elif row["sidecar"]:
                 hosts = HOST.findall(data) if b"kMDItemWhereFroms" in data else []
                 found = {"downloaded": bool(hosts) or b"com.apple.quarantine" in data,
                          "hosts": sorted({h.decode().lower().rstrip("._-") for h in hosts})}
             else:
                 found = {"remotes": sorted({git_owner(u) for u in GIT_URL.findall(data.decode("utf-8", "replace"))})}
-        except (OSError, ValueError) as error:
+        except (OSError, ValueError, IndexError) as error:
             need_drive(db, root)
             found = {"failed": getattr(error, "strerror", None) or str(error)}
         db.execute("INSERT OR REPLACE INTO looked VALUES (?, ?)", (file_id, json.dumps(found)))

@@ -24,6 +24,9 @@ holds names, folders, sizes and dates, so say to the person that those go to Cla
 Two million files take under a minute for each step. When the inventory changes, run step 3 and `maps` again. The same
 `facets.json` keeps working, and new folders show up among those left out.
 
+When contents have been read, `project`, `person`, `place`, `event` and `type` are facets too, and a map's `path` may name them. If `facets.json` has a facet with one of these ids, the values
+found in contents go into it: "Isle of Skye" goes to the value whose `words` have "skye", and a value that fits none is added.
+
 ## The facets file
 
 ```json
@@ -60,7 +63,7 @@ closest to the file wins, then a folder rule, then the longer phrase, then the o
 dates is the last resort, which suits "where we lived then".
 
 Four facets are always there: `when` (year, then month), `kind` (then file type), `whose`, and `where` (the folders as they are today).
-The date is the earlier of the modified date and a date in the file's or folder's name, because copying often resets the first.
+The date is the earlier of the modified date and a date in the file's or folder's name, because copying often resets the first. A folder's month counts, but its day only when the files agree with it.
 
 Copies, as the inventory's `copy_group` records them, help each other. All take the earliest date that any of them has, so copies made
 in one go don't pile up in the year they were made. A facet that one copy leaves blank, or answers by kind or date alone, takes
@@ -80,7 +83,7 @@ outside backup folders, with the earliest date. Maps of today's folders always s
 ```
 python3 examples/invented/make.py inventory private/invented
 cp examples/invented/facets.json private/invented/
-python3 -m organize_me maps --work private/invented --note "These files are invented"
+python3 -m organize_me maps --work private/invented --invented
 ```
 
 `examples/invented/facets.json` was written from the survey. Its people are right for 99% of the files it sorts and its places

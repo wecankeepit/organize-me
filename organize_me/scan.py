@@ -4,11 +4,13 @@ Folders are read one after another. A folder counts as done only when all of it 
 interrupted goes on after the names already saved, so a stop costs almost nothing.
 """
 import os
+import re
 import socket
 import stat
 import time
+import unicodedata
 
-from . import inventory, naming
+from . import clock, closed, drives, inventory, naming
 from .work import Refused, Stopped
 
 DATALESS = 0x40000000                         # macOS: the contents are only in the cloud
@@ -43,6 +45,75 @@ def is_inside(path, folder):
         return False
 
 
+def fold(name):
+    """A name for comparing: a Mac and Windows take capitals and small letters as the same, and a Mac may write an accent as a sign of its own."""
+    return unicodedata.normalize("NFC", name).casefold()
+
+
+def same_folder(one, two):
+    if drives.plain(one) == drives.plain(two):
+        return True
+    try:
+        return os.path.samefile(one, two)
+    except OSError:
+        return False
+
+
+def way_down(folder, path):
+    """The names that lead from a folder down to a path, [] for the folder itself, or None when the path is not inside."""
+    names, at = [], os.path.realpath(path)
+    while not same_folder(at, folder):
+        above, name = os.path.split(at)
+        if above == at:
+            return None
+        names.insert(0, name)
+        at = above
+    return names
+
+
+def saved_folder(db, root, names):
+    """The deepest folder on this way that is in the list, and whether that is the last one."""
+    at = db.execute("SELECT * FROM dirs WHERE root_id = ? AND parent_id IS NULL", (root["id"],)).fetchone()
+    for name in names:
+        name = inventory.text_of(name)[0]
+        inside = db.execute("SELECT * FROM dirs WHERE parent_id = ? AND name = ?", (at["id"], name)).fetchone() or next(
+            (d for d in db.execute("SELECT * FROM dirs WHERE parent_id = ?", (at["id"],)) if fold(d["name"]) == fold(name)), None)
+        if not inside:
+            return at, False
+        at = inside
+    return at, True
+
+
+def covering(db, path):
+    """The listed folder that already holds this one, or None. A folder that was left out or is new in there gets a list of its own."""
+    around = []
+    for root in own_roots(db):
+        names = way_down(root["path"], path)
+        if names is not None:
+            around.append((len(names), root, names))
+    if not around:
+        return None
+    _, root, names = min(around, key=lambda a: a[0])
+    if not names:
+        return root
+    folder, found = saved_folder(db, root, names)
+    if folder["state"] == "failed" or folder["state"] == "skipped" and folder["why"] not in (drives.CLOUD, drives.AGAIN) or folder["state"] == "done" and not found:
+        if found:
+            db.execute("UPDATE dirs SET state = 'skipped', why = ? WHERE id = ?", (drives.OWN, folder["id"]))
+        return None
+    return root
+
+
+def own_roots(db):
+    """The listed folders of this computer."""
+    return db.execute("SELECT * FROM roots WHERE id NOT IN (SELECT root_id FROM joined) ORDER BY id").fetchall()
+
+
+def unplugged(db):
+    """The numbers of this computer's folders that can't be reached now."""
+    return {r["id"] for r in own_roots(db) if not still_there(db, r)}
+
+
 def still_there(db, root):
     """False when the drive went away. An unplugged drive can leave an empty folder behind, so look for known names."""
     if not os.path.isdir(root["path"]):
@@ -64,10 +135,17 @@ def check_place(work, folder, inside_ok=False):
     """Refuse before anything is written, the work folder included."""
     if is_inside(work, folder) and not inside_ok:
         raise Refused("The work folder is inside the folder to scan, and organize-me writes nothing there. Choose another "
-                      "work folder. If you scan your whole home folder, add --work-inside: the work folder is left out of the list.")
+                      "work folder. If it has to lie inside, add --work-inside: the work folder is left out of the list.")
 
 
-def add_root(db, work, folder, label=None, inside_ok=False):
+def this_computer():
+    return re.sub(r"\.(local|lan|home|fritz\.box)$", "", socket.gethostname(), flags=re.I) or "this computer"
+
+
+def add_root(db, work, folder, label=None, inside_ok=False, computer=None):
+    """Adds a folder to the list, or returns the listed one that already holds it. A folder around listed ones is added without them."""
+    if os.name == "nt" and len(folder) == 2 and folder[1] == ":":
+        folder += "\\"         # "C:" alone means the folder one happens to be in
     path = os.path.abspath(os.path.expanduser(folder))
     known = db.execute("SELECT * FROM roots WHERE path = ?", (path,)).fetchone()
     if known:
@@ -75,12 +153,17 @@ def add_root(db, work, folder, label=None, inside_ok=False):
     if not os.path.isdir(path):
         raise Refused("There is no folder at %s." % path)
     check_place(work, path, inside_ok)
-    for other in db.execute("SELECT path FROM roots"):
-        if is_inside(path, other[0]) or is_inside(other[0], path):
-            raise Refused("%s overlaps %s, which is already in this inventory." % (path, other[0]))
-    name = label or os.path.basename(path.rstrip("/\\")) or path
+    around = covering(db, path)
+    if around:
+        return around
+    if computer:            # folders that were added before the computer had a name
+        db.execute("UPDATE roots SET computer = ? WHERE computer = ? AND id NOT IN (SELECT root_id FROM joined)", (computer, this_computer()))
+    else:
+        before = own_roots(db)
+        computer = before[-1]["computer"] if before else this_computer()
+    name = label or os.path.basename(path.rstrip("/\\")) or path.rstrip("\\") or path
     root_id = db.execute("INSERT INTO roots (path, label, computer, started) VALUES (?, ?, ?, ?)",
-                         (path, inventory.text_of(name)[0], socket.gethostname(), time.time())).lastrowid
+                         (path, inventory.text_of(name)[0], computer, time.time())).lastrowid
     secret, bundle = inventory.folder_facts(name, path.replace("\\", "/"))
     new = db.execute("INSERT INTO dirs (root_id, name, path, depth, state, secret, bundle_kind) VALUES (?, ?, '', 0, 'pending', ?, ?)",
                      (root_id, inventory.text_of(name)[0], secret, bundle)).lastrowid
@@ -98,26 +181,36 @@ def scan(job, root, retry=False, list_folder=os.scandir):
         db.execute("UPDATE roots SET finished = NULL WHERE id = ? AND EXISTS "
                    "(SELECT 1 FROM dirs WHERE root_id = ? AND state = 'pending')", (root["id"], root["id"]))
         root = db.execute("SELECT * FROM roots WHERE id = ?", (root["id"],)).fetchone()
+    if job.settings["cloud_names"] == "yes":
+        again = db.execute("UPDATE dirs SET state = 'pending', why = NULL WHERE root_id = ? AND state = 'skipped' AND why = ?", (root["id"], drives.CLOUD)).rowcount
+        if again:
+            db.execute("UPDATE roots SET finished = NULL WHERE id = ?", (root["id"],))
+            root = db.execute("SELECT * FROM roots WHERE id = ?", (root["id"],)).fetchone()
     if root["finished"]:
         return
     job.uses_drive = True
     job.check("Starting")
+    closed.listing(db)
     need_drive(db, root)
-    device = os.lstat(root["path"]).st_dev
-    work = os.path.realpath(job.work)
+    places = drives.Places(root["path"])
+    places.work, places.cloud = drives.plain(job.work), job.settings["cloud_names"] == "yes"
+    for other in own_roots(db):
+        if other["id"] != root["id"] and way_down(root["path"], other["path"]):
+            places.own.setdefault(fold(os.path.basename(os.path.realpath(other["path"]))), []).append(other["path"])
     count = db.execute("SELECT COUNT(*) FROM files f JOIN dirs d ON d.id = f.dir_id WHERE d.root_id = ?", (root["id"],)).fetchone()[0]
     while True:
         # The newest folder first keeps the drive in one area and the waiting list short.
         folder = db.execute("SELECT * FROM dirs WHERE root_id = ? AND state = 'pending' ORDER BY id DESC LIMIT 1", (root["id"],)).fetchone()
         if folder is None:
             break
-        count = _list(job, root, folder, device, work, count, list_folder)
+        count = _list(job, root, folder, places, count, list_folder)
     db.execute("UPDATE roots SET finished = ? WHERE id = ?", (time.time(), root["id"]))
+    clock.keep(db)
     db.commit()
     job.say("Listed %s files in %s." % (format(count, ","), root["label"]))
 
 
-def _list(job, root, folder, device, work, count, list_folder):
+def _list(job, root, folder, places, count, list_folder):
     db, here = job.db, disk_path(root["path"], folder["path"], folder["raw_path"])
     known = {r[0] for r in db.execute("SELECT name FROM files WHERE dir_id = ?", (folder["id"],))}
     try:
@@ -125,7 +218,7 @@ def _list(job, root, folder, device, work, count, list_folder):
             for entry in entries:
                 name, raw = inventory.text_of(entry.name)
                 if name not in known:
-                    count += _add(db, root, folder, entry, name, raw, device, work)
+                    count += _add(db, root, folder, entry, name, raw, places)
                 if count % 64 == 0 or job.asked:
                     job.check("%s files listed, now in %s" % (format(count, ","), folder["path"] or root["label"]))
     except OSError as error:
@@ -137,7 +230,7 @@ def _list(job, root, folder, device, work, count, list_folder):
     return count
 
 
-def _add(db, root, folder, entry, name, raw, device, work):
+def _add(db, root, folder, entry, name, raw, places):
     """Save one name. Returns 1 for a file and 0 for a folder."""
     try:
         info = entry.stat(follow_symlinks=False)
@@ -156,12 +249,15 @@ def _add(db, root, folder, entry, name, raw, device, work):
             raw_path = (above + b"/" if above else b"") + os.fsencode(entry.name)
         secret, bundle = inventory.folder_facts(name, root["path"] + "/" + path, folder)
         state, why = "pending", None
-        if cloud_only(info):
-            state, why = "skipped", "Only in the cloud"
-        elif os.name != "nt" and info.st_dev != device:
-            state, why = "skipped", "On another drive"
-        elif os.path.realpath(entry.path) == work:
-            state, why = "skipped", "organize-me's own work folder"
+        why = places.why_not(entry.path, info)
+        if cloud_only(info) and not places.cloud:
+            why = drives.CLOUD          # listing it would fetch its names
+        elif os.path.normcase(entry.name) == os.path.basename(places.work) and drives.plain(entry.path) == places.work:
+            why = drives.WORK
+        elif any(same_folder(entry.path, own) for own in places.own.get(fold(entry.name), ())):
+            why = drives.OWN
+        if why:
+            state = "skipped"
         new = db.execute(
             "INSERT OR IGNORE INTO dirs (root_id, parent_id, name, path, raw_path, depth, modified, state, why, secret, bundle_id, bundle_kind) "
             "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -181,5 +277,5 @@ def _add(db, root, folder, entry, name, raw, device, work):
     db.execute("INSERT OR IGNORE INTO files (dir_id, name, raw_name, ext, kind, size, modified, created, secret, cloud, sidecar, hard_link) "
                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                (folder["id"], name, raw, naming.extension(name), kind, size, info.st_mtime if info else None, created,
-                naming.secret_file(name), int(icloud or bool(info and cloud_only(info))), int(naming.is_sidecar(name)), shared))
+                naming.secret_file(name, size), int(icloud or bool(info and cloud_only(info))), int(naming.is_sidecar(name)), shared))
     return 1

@@ -13,9 +13,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parent.parent))
+sys.path[:0] = [str(HERE.parent.parent), str(HERE)]
 
 from organize_me import inventory, naming  # noqa: E402
+from sparse import sparse  # noqa: E402
 
 
 def rows():
@@ -35,6 +36,7 @@ def make_files(folder):
         path.parent.mkdir(parents=True, exist_ok=True)
         mark = ("%s invented " % row["content"]).encode()
         with open(path, "wb") as out:
+            sparse(out)
             out.write(mark[:row["size"]])
             if row["size"] > 2 * len(mark):
                 out.seek(row["size"] - len(mark))

@@ -4,8 +4,10 @@ import datetime
 import re
 import unicodedata
 
+from ..clock import UTC
+
 _SPLIT = re.compile(r"[^\W\d_]+|\d+")
-_CAMEL = re.compile(r"(?<=[a-z])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])")
+CAMEL = re.compile(r"(?<=[a-z])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])")
 _NO_SPACES = re.compile("[\u3040-\u30ff\u3400-\u9fff\u0e00-\u0e7f]")
 
 
@@ -25,7 +27,7 @@ def words(text):
 def readings(text):
     """The words of a name, and again with "MayaRecital" read as two words when that differs."""
     first = words(text)
-    second = words(_CAMEL.sub(" ", text))
+    second = words(CAMEL.sub(" ", text))
     return [first] if second == first else [first, second]
 
 
@@ -48,6 +50,7 @@ KIND_NAMES = {
 # ---------- dates ----------
 
 FIRST_YEAR = 1970
+SOON = 60            # days: a file changed so soon after its folder's date was made then, and not copied later
 _EPOCH = datetime.date(1970, 1, 1).toordinal()
 _DAY = re.compile(r"(?<!\d)((?:19[7-9]|20\d)\d)([-_. ]?)(0[1-9]|1[0-2])\2(0[1-9]|[12]\d|3[01])(?!\d{1,5}(?!\d))")
 _MONTH = re.compile(r"(?<!\d)((?:19[7-9]|20\d)\d)[-_. ](0[1-9]|1[0-2])(?!\d)")
@@ -113,19 +116,33 @@ def earliest(one, two):
     return min(one, two, key=lambda d: (d[0], d[1] or 13, d[2] or 32))
 
 
-def best_date(named, foldered, modified, last_year):
+# What Windows and some cameras' programs call photos when they copy them from a camera: the day of that, and a number.
+IMPORTED = re.compile(r"(?:19|20)\d{6} \d{3}(?: ?\(\d+\))?\.(?:jpe?g|heic|tiff?|avi|mov|mp4|mpe?g|3gp|mts|wmv)$", re.I)
+
+
+def made_on(name, foldered, modified, last_year, clock=UTC):
+    """best_date() for a file's name. The name of an import gives the month at most, unless the file is older: the photos on the camera were from before that day."""
+    named = date_in(name, last_year)
+    made = best_date(named, foldered, modified, last_year, clock)
+    if named and made and made >= named and IMPORTED.match(name):
+        return named[0], named[1], 0
+    return made
+
+
+def best_date(named, foldered, modified, last_year, clock=UTC):
     """
-    When a file was made, as (year, month or 0, day or 0), or None.
+    When a file was made, as (year, month or 0, day or 0), or None. `clock` tells the day of the modified time on the computer that has the file.
 
     Copying a file often resets its modified date to the day of the copy, so an earlier date in its
     name or its folder's name wins. A file changed before the date in the name keeps the modified date.
+    A folder's day is often only the first of a trip, or that of one event among several. So where the file's own date is another one,
+    it wins if it lies soon after, and otherwise the folder gives no more than the month.
     """
     made = None
-    if modified is not None:
-        d = datetime.datetime.fromtimestamp(modified, datetime.timezone.utc).date() if 0 < modified < 4e9 else None
-        # 1980-01-01 and 1970-01-01 are what a clock that was never set gives.
-        if d and FIRST_YEAR < d.year <= last_year and (d.year, d.month, d.day) != (1980, 1, 1):
-            made = (d.year, d.month, d.day)
+    d = clock.day(modified)
+    # 1980-01-01 and 1970-01-01 are what a clock that was never set gives, and west of Greenwich the day before.
+    if d and FIRST_YEAR < d.year <= last_year and (d.year, d.month, d.day) not in ((1980, 1, 1), (1979, 12, 31)):
+        made = (d.year, d.month, d.day)
     for said in (named, foldered):
         if said is None:
             continue
@@ -133,6 +150,8 @@ def best_date(named, foldered, modified, last_year):
             return said
         known = 3 if said[2] else 2 if said[1] else 1
         if said[:known] < made[:known]:
-            return said
+            if said is named or not said[1]:
+                return said
+            return made if day_number(*made) - day_number(said[0], said[1], said[2] or 28) <= SOON else (said[0], said[1], 0)
         return made
     return made

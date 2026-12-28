@@ -23,7 +23,7 @@ def _suggestions(labelled):
     return "\n".join(lines) + "\n"
 
 
-def run(command, folder, facets=None, title=None, note=""):
+def run(command, folder, facets=None, title=None, note="", invented=False):
     """Runs one command on a work folder. None of them opens a person's files, and they write only in that folder."""
     where = Path(folder)
     path = Path(facets) if facets else where / "facets.json"
@@ -48,6 +48,6 @@ def run(command, folder, facets=None, title=None, note=""):
     else:
         labels.save(labelled, where / "files.labels.sqlite")
         print(f"Written: {where / 'files.labels.sqlite'}")
-        build.write(labelled, where / "maps.html", title=title or "Your files, many ways", note=note)
+        build.write(labelled, where / "maps.html", title=title or "Your files, many ways", note=note, invented=invented)
         print(f"Written: {where / 'maps.html'}")
     return 0

@@ -1,4 +1,5 @@
 import csv
+import datetime
 import json
 import shutil
 import sqlite3
@@ -7,10 +8,12 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 REPO = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(REPO))
-from organize_me import __main__ as program  # noqa: E402
+sys.path[:0] = [str(REPO), str(REPO / "tests")]
+import tidy  # noqa: E402,F401
+from organize_me import __main__ as program, clock  # noqa: E402
 from organize_me.facets import labels, survey, words  # noqa: E402
 from organize_me.facets.rules import Facets, FacetsError  # noqa: E402
 
@@ -56,6 +59,21 @@ class Words(unittest.TestCase):
     def test_a_backup_folder_says_nothing_about_when(self):
         self.assertIsNone(words.folder_date("backup 2015-02-01", 2026))
         self.assertEqual(words.folder_date("Lake 2015", 2026), (2015, 0, 0))
+
+    def test_a_folders_day_needs_files_that_agree(self):
+        self.assertEqual(words.best_date(None, (2015, 6, 20), JULY_2015, 2026), (2015, 7, 4), "a trip goes on for two weeks")
+        self.assertEqual(words.best_date(None, (2015, 7, 4), JULY_2015, 2026), (2015, 7, 4))
+        self.assertEqual(words.best_date(None, (2012, 6, 20), JULY_2015, 2026), (2012, 6, 0), "copied years later: the month is safe, the day is not")
+        self.assertEqual(words.best_date(None, (2012, 6, 20), None, 2026), (2012, 6, 20))
+
+    def test_the_day_is_that_of_the_place(self):
+        evening = datetime.datetime(2014, 8, 9, 22, 30, tzinfo=ZoneInfo("America/New_York")).timestamp()
+        there = clock.of_zone(ZoneInfo("America/New_York"))
+        self.assertEqual(words.best_date(None, None, evening, 2026, there), (2014, 8, 9))
+        self.assertEqual(words.best_date(None, None, evening, 2026), (2014, 8, 10))
+        winter = datetime.datetime(2014, 1, 9, 23, 30, tzinfo=ZoneInfo("America/New_York")).timestamp()
+        self.assertEqual(there.day(winter).day, 9, "summer time comes and goes")
+        self.assertIsNone(words.best_date(None, None, 315532800, 2026, there))
 
     def test_an_earlier_date_in_a_name_beats_the_day_of_a_copy(self):
         self.assertEqual(words.best_date((2009, 5, 1), None, JULY_2015, 2026), (2009, 5, 1))

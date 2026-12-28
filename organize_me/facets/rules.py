@@ -14,6 +14,7 @@ import unicodedata
 from .words import KIND_NAMES, day_number, has_no_spaces, plain, words, readings
 
 BUILT_IN = ("when", "kind", "where", "whose", "day")
+FROM_CONTENTS = {"project", "person", "place", "event", "type"}      # a map may name these before anything has been read
 SIZES = ("size", "files", "keep")
 _ID = re.compile(r"[a-z][a-z0-9-]*$")
 _VALUE_KEYS = {"name", "words", "folders", "names", "kinds", "from", "to", "not", "note"}
@@ -190,7 +191,7 @@ class Facets:
         path = []
         for step in m["path"]:
             id, _, depth = str(step).partition(":")
-            if id not in ids:
+            if id not in ids and id not in FROM_CONTENTS:
                 self.problems.append(f"map {name!r}: there is no facet {id!r}")
             elif depth and not (depth.isdigit() and int(depth) > 0):
                 self.problems.append(f"map {name!r}: {step!r} should be like {id}:2")
@@ -229,6 +230,12 @@ class Facets:
         for pattern, rule in self._patterns:
             if pattern.search(name):
                 out.append(((depth, 1, 1, -rule.order), rule))
+
+    def meaning(self, value, index):
+        """The code that facet number `index` gives to a value found in a file's contents, such as "Isle of Skye", or 0."""
+        found = []
+        self._found_in(value, 0, found)
+        return next((r.code for _, r in _strongest(found, ()) if r.facet == index), 0)
 
     def folder(self, parts, above):
         """

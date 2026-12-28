@@ -30,7 +30,7 @@ KIND_OF = {ext: kind for kind, exts in KINDS.items() for ext in exts.split()}
 BUNDLES = {
     "app": "program", "framework": "program", "bundle": "program", "plugin": "program", "kext": "program",
     "photoslibrary": "photo", "photolibrary": "photo", "aplibrary": "photo", "lrdata": "photo",
-    "imovielibrary": "video", "fcpbundle": "video", "tvlibrary": "video",
+    "imovielibrary": "video", "fcpbundle": "video", "rcproject": "video", "imovieproject": "video", "tvlibrary": "video",
     "musiclibrary": "audio", "band": "design", "logicx": "design", "rtfd": "document",
     "pages": "document", "numbers": "sheet", "key": "slides", "scriv": "document", "xcodeproj": "code",
     "sparsebundle": "disk-image", "backupbundle": "disk-image", "download": "archive", "dtbase2": "data",
@@ -63,12 +63,31 @@ _SECRET_EXT = {
     "jks": "key", "ovpn": "key", "wallet": "key", "pst": "mail database", "ost": "mail database",
     "olm": "mail database", "mbox": "mail database", "dbx": "mail database", "mbx": "mail database",
 }
+_SECRET_EXT.update({ext: why for why, exts in {
+    "saved login": "rdp rdg vnc remmina nmconnection pcf mobileconfig tblk udl ncx regsrvr ftpconfig duck htpasswd",
+    "key": "crt cer der p7b p7c p8 pk8 jceks keystore bks keytab pgp skr pkr mobileprovision provisionprofile",
+    "password store": "enpassdb walletx dashlane psafe pwsafe",
+    "cookies": "binarycookies", "licence key": "lic",
+}.items() for ext in exts.split()})
 _SECRET_NAME = re.compile(
     r"^(id_(rsa|dsa|ecdsa|ed25519)(\.pub)?|authorized_keys|known_hosts|\.env(\..+)?|\.netrc|_netrc|\.pgpass|\.npmrc|"
     r"\.pypirc|\.git-credentials|\.htpasswd|wallet\.dat|key[34]\.db|logins\.json|login data|cookies(\.sqlite)?|"
     r"credentials(\.json)?|client_secret.*\.json|service[-_]?account.*\.json)$")
-_SECRET_WORD = re.compile(r"(?<![a-z])(passwords?|passwd|passcodes?|pass ?phrases?|recovery[ _-]?(codes?|keys?)|"
+_SECRET_NAMES = (          # whole names, in small letters
+    ("cookies", re.compile(r"^((chrome|firefox|edge|safari|opera|brave|browser|exported|[a-z0-9-]+\.(com|org|net))[._ -])?cookies?([._ -]?(export|backup|old|\d+|\(\d+\)|[a-z0-9-]+\.(com|org|net)))*"
+                           r"\.(txt|json|sqlite|db|csv|dat|xml)(-(journal|wal|shm))?$|^[^@\s]+@[^@]+\[\d+\]\.txt$|^cookies-(journal|wal|shm)$")),
+    ("saved login", re.compile(r"^(sitemanager|recentservers|filezilla|confcons)\.xml$|^(winscp|ws_ftp)\.ini$|^\.?s?ftp(-config)?\.json$|^\.?ftpconfig$|^\.?(my|mylogin)\.cnf$|^pgpass\.conf$|"
+                               r"^(credentials-config|data-sources)\.json$|^datasources\.local\.xml$|^wg\d+\.conf$|^rclone\.conf$|^\.(s3cfg|boto|dockercfg|vault-token)$|^kubeconfig(\..+)?$")),
+    ("password store", re.compile(r"^(bitwarden|lastpass|1password|dashlane|keepass|keepassxc|nordpass|roboform|enpass|keeper|protonpass|proton pass)[ _-].*\.(csv|json|xml|txt|html?|zip|pdf)$|"
+                                  r"^(logins|credentials|secrets?|token)\.(csv|json|txt|ya?ml|toml|ini|xlsx?)$")),
+    ("wallet", re.compile(r"^utc--\d{4}-.*--[0-9a-f]{40}|^(electrum|multibit|metamask|exodus).*\.(json|dat|backup|txt|csv|seco)$|^wallet[._ -].*(backup|\.dat|\.json|\.aes)")),
+)
+_SECRET_WORD = re.compile(r"(?<![a-z])(backup[ _-]?codes?|emergency[ _-]?kit|(two|2)[ _-]?factor|authenticator[ _-]?(export|backup|codes?)|mnemonic|seed[ _-]?words?|"
+                          r"(licen[cs]e|product|activation|registration)[ _-]?(keys?|codes?)|serial[ _-]?numbers?|passwords?|passwd|passcodes?|pass ?phrases?|recovery[ _-]?(codes?|keys?)|"
                           r"seed[ _-]?phrase|private[ _-]?key|2fa)(?![a-z])")
+
+
+SMALLEST_SLIDES = 10000         # bytes. Even an empty Keynote presentation holds pictures
 
 
 def extension(name):
@@ -113,8 +132,8 @@ def secret_dir(path):
     return None
 
 
-def secret_file(name):
-    """Why the file with this name must not be opened, or None."""
+def secret_file(name, size=None):
+    """Why the file with this name must not be opened, or None. The size tells a small key file from a Keynote presentation, which has the same ending."""
     low = name.lower()
     if low.startswith("._"):
         low = low[2:]
@@ -122,6 +141,11 @@ def secret_file(name):
     if why:
         return why
     if _SECRET_NAME.match(low):
+        return "key"
+    for why, pattern in _SECRET_NAMES:
+        if pattern.match(low):
+            return why
+    if extension(low) == "key" and size is not None and size < SMALLEST_SLIDES and not is_sidecar(name):
         return "key"
     if _SECRET_WORD.search(low) and kind_of(low) not in ("code", "web", "program", "photo", "video", "audio"):
         return "passwords"

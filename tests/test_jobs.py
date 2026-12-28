@@ -17,8 +17,10 @@ from datetime import datetime
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
-sys.path[:0] = [str(REPO), str(REPO / "examples" / "invented")]
+sys.path[:0] = [str(REPO), str(REPO / "tests"), str(REPO / "examples" / "invented")]
+import tidy  # noqa: E402,F401
 import make  # noqa: E402
+from sparse import sparse  # noqa: E402
 from organize_me import __main__ as program, inventory, read, scan, sorter, work  # noqa: E402
 
 OPENED = []
@@ -190,11 +192,6 @@ class ScanTest(Life):
         self.assertEqual(code, 1)
         self.assertFalse(made, "it made its work folder before refusing")
 
-    def test_overlapping_folders(self):
-        self.scan_all()
-        with self.assertRaises(work.Refused):
-            self.scan_all(drive=self.drive / "Documents")
-
     @unittest.skipUnless(hasattr(signal, "SIGHUP"), "Windows has no such signal")
     def test_nohup_outlives_the_window(self):
         code = ("import os, signal, sys, tempfile; sys.path.insert(0, %r); from organize_me import work\n"
@@ -244,7 +241,7 @@ class DriveTest(unittest.TestCase):
             pulled = []
 
             def listing(path):
-                if path != str(self.drive) and not pulled:
+                if path.replace("\\\\?\\", "") != str(self.drive) and not pulled:
                     pulled.append(self.drive.rename(self.base / "gone"))
                     if leaves_empty_folder:
                         self.drive.mkdir()
@@ -427,8 +424,11 @@ class CrowdedDriveTest(unittest.TestCase):
         path = self.drive / path
         path.parent.mkdir(parents=True, exist_ok=True)
         with open(path, "wb") as out:
-            out.write(content.encode())
-            out.truncate(size)
+            sparse(out)
+            out.write(content.encode()[:size])
+            if size > len(content.encode()):
+                out.seek(size - 1)      # not truncate, which writes every zero on Windows
+                out.write(b"\0")
         os.utime(path, (when, when))
 
     def run_program(self, *args):

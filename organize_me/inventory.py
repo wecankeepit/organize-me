@@ -50,7 +50,7 @@ CREATE TABLE IF NOT EXISTS files (
   modified REAL,                  -- seconds since 1970, UTC
   created REAL,                   -- empty where the computer does not keep it
   secret TEXT,                    -- why it may not be opened
-  cloud INTEGER NOT NULL DEFAULT 0,    -- 1: only a placeholder is here, opening it would download it
+  cloud INTEGER NOT NULL DEFAULT 0,    -- 1: only a placeholder is here, opening it would download it; 2: on another computer
   sidecar INTEGER NOT NULL DEFAULT 0,  -- 1: a Mac '._' file that belongs to the file beside it
   hard_link TEXT,                 -- same text on two rows: one file under two names
   UNIQUE (dir_id, name)
@@ -84,12 +84,62 @@ CREATE TABLE IF NOT EXISTS answers (
   root_id INTEGER NOT NULL REFERENCES roots(id),
   folder TEXT NOT NULL,
   names TEXT NOT NULL,            -- a pattern such as *.pdf, or * for every name
-  answer TEXT NOT NULL,
+  answer TEXT NOT NULL,           -- mine, theirs, unsure, or collected: from elsewhere, but chosen and kept by the person
   confidence REAL NOT NULL,
   reason TEXT NOT NULL,
   who TEXT NOT NULL,              -- claude or person
   UNIQUE (root_id, folder, names, who)
 );
+
+-- What the person marked in the maps page; marks.py explains it. An empty column, and 0 for the root, mean any.
+CREATE TABLE IF NOT EXISTS marks (
+  root_id INTEGER NOT NULL,
+  folder TEXT NOT NULL,
+  deep INTEGER NOT NULL,          -- 1: also for every folder inside
+  name TEXT NOT NULL,
+  ext TEXT NOT NULL,
+  rule TEXT NOT NULL,             -- only what was set aside by this rule, with this text
+  text TEXT NOT NULL,
+  answer TEXT NOT NULL,           -- mine, theirs, collected
+  PRIMARY KEY (root_id, folder, deep, name, ext, rule, text)
+) WITHOUT ROWID;
+
+-- Files that were read whole and looked up in the public list of published files; known.py explains it.
+CREATE TABLE IF NOT EXISTS proofs (
+  file_id INTEGER PRIMARY KEY REFERENCES files(id),
+  sha1 TEXT,                      -- so that a newer list needs no second reading
+  listed INTEGER,                 -- 1 or 0; empty if it could not be read
+  failed TEXT,
+  sign TEXT,                      -- camera: it holds a camera's details; publisher: an album, a DOI or an ISBN; empty: neither
+  was INTEGER REFERENCES reasons(id)   -- why it had been set aside, or was unsure, by the rules alone
+);
+
+-- Listed folders of other computers, taken in from their own lists; several.py explains it.
+CREATE TABLE IF NOT EXISTS joined (
+  root_id INTEGER PRIMARY KEY REFERENCES roots(id),
+  source TEXT NOT NULL,           -- the same text: from the same list
+  source_root INTEGER NOT NULL,
+  path TEXT NOT NULL,             -- the folder as that computer names it
+  taken REAL NOT NULL
+);
+-- What was learned on the other computer about its files.
+CREATE TABLE IF NOT EXISTS clocks (root_id INTEGER PRIMARY KEY REFERENCES roots(id), jumps TEXT NOT NULL);    -- the time zone of the computer it lies on; see clock.py
+-- When a photo was taken, as its camera wrote it; '' where it wrote nothing, empty where the file could not be read. `camera` is 2 if
+-- the photo names the model of its camera, 1 if perhaps only the maker (older lists), 0 if not, and empty in rows from before this was noted. taken.py explains it.
+CREATE TABLE IF NOT EXISTS taken (file_id INTEGER PRIMARY KEY REFERENCES files(id), made TEXT, failed TEXT, camera INTEGER);
+CREATE TABLE IF NOT EXISTS brought (file_id INTEGER PRIMARY KEY REFERENCES files(id), facts TEXT NOT NULL);
+
+-- Folders closed in an earlier list of this computer, by their real paths; closed.py explains it.
+CREATE TABLE IF NOT EXISTS shut (path TEXT PRIMARY KEY) WITHOUT ROWID;
+
+-- What the person said about places that aren't linked; covered.py explains it.
+CREATE TABLE IF NOT EXISTS places (
+  computer TEXT NOT NULL,
+  place TEXT NOT NULL,            -- in the person's words, or a folder
+  state TEXT NOT NULL,            -- later, out
+  source TEXT NOT NULL,           -- as in joined; '' when it was said here
+  PRIMARY KEY (computer, place)
+) WITHOUT ROWID;
 
 CREATE VIEW IF NOT EXISTS inventory AS
 SELECT f.id, r.id AS root_id, r.label AS root, r.computer,
@@ -120,6 +170,8 @@ def connect(path, write=False):
         # TRUNCATE never deletes a file, which some shared folders refuse, and needs no shared memory, unlike WAL.
         db.execute("PRAGMA journal_mode = TRUNCATE")
         db.executescript(SCHEMA)
+        if "camera" not in {r[1] for r in db.execute("PRAGMA table_info(taken)")}:           # a list from before
+            db.execute("ALTER TABLE taken ADD COLUMN camera INTEGER")
         db.execute("INSERT OR IGNORE INTO meta VALUES ('format', ?)", (str(FORMAT),))
         db.commit()
     else:
