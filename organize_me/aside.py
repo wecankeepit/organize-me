@@ -24,7 +24,7 @@ STRONG_GROUPS = {"system": "system", "app": "programs", "program part": "program
 GUESS_GROUPS = {"link": "dust", "app data": "appdata", "film": "likely", "book": "likely", "manual": "likely", "program text": "likely", "disk image": "likely",
                 "download mark": "downloads", "copy": "copies"}
 GROUPS = {g.id: g for g in (
-    Group("told", "What you said yourself", "You marked these as available elsewhere.", "proven"),
+    Group("told", "What you said yourself", "You marked these as generally downloadable.", "proven"),
     Group("listed", "On a public list of published files", "They were compared by their exact contents, on this computer.", "proven"),
     Group("backed", "Beside published files, or copies of them", "Files checked in the same folder are on the public list, or a copy with the same name, size and date is.", "strong"),
     Group("read", "Read, and published elsewhere", "A reader looked inside and found something published.", "strong"),

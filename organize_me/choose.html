@@ -47,6 +47,7 @@ code { background: var(--field); border-radius: 4px; padding: 2px 6px; overflow-
   </div>
   <p id="trouble" class="note" role="alert" hidden></p>
   <div id="groups"></div>
+  <section id="clouds"><h2>Cloud drives</h2><p>Files that are only on the web. A tick here gives no access yet: you connect the drive to Claude at <a href="https://claude.ai/customize/connectors" target="_blank" rel="noopener noreferrer">claude.ai/customize/connectors</a>, and Claude then lists names, folders, sizes and dates. OneDrive, Dropbox and iCloud Drive are among the folders above if they are on this computer.</p><ul></ul></section>
   <details id="left" class="out"><summary></summary><p>You can still link one of these by hand, if the app accepts it. Hidden folders, system folders and programs’ own folders are left out too, and so are loose files directly in your user folder or at the top of a drive.</p><ul></ul></details>
 </main>
 <div class="bar" id="bar"><div>
@@ -54,10 +55,11 @@ code { background: var(--field); border-radius: 4px; padding: 2px 6px; overflow-
   <span id="count" role="status"></span><button class="go" id="save">Make the folder</button>
 </div></div>
 <main id="done" hidden>
-  <h1>One step is left, in the Claude app</h1>
+  <h1 id="left-to-do">One step is left, in the Claude app</h1>
   <p>This folder now names <span id="many"></span>:</p>
   <p><code id="target"></code> <button id="copy">Copy</button></p>
   <details id="off" class="out" hidden><summary></summary><ul></ul></details>
+  <div id="connect" class="note" hidden><p><b>For your Google Drive:</b> open <a href="https://claude.ai/customize/connectors" target="_blank" rel="noopener noreferrer">claude.ai/customize/connectors</a>, choose <b>Google Drive</b> and sign in. You do this once for your Claude account, on any computer. If it is there already but asks you to reconnect, do that. Claude reminds you if something is still missing.</p></div>
   <h2>If you use a project</h2>
   <ol>
     <li>Open the project, then <b>Project settings</b> (the gear at the top).</li>
@@ -84,6 +86,11 @@ const row = (path, name, on, small) => {
   boxes.push(box);
   return el("li", {}, el("label", {}, box, el("span", {}, el("b", {}, name), el("small", {}, small))));
 };
+const drives = d.drives.map((x) => {
+  const box = el("input", { type: "checkbox", checked: x.on, value: x.name });
+  $("clouds").querySelector("ul").append(el("li", {}, el("label", {}, box, el("b", {}, x.name))));
+  return box;
+});
 const good = d.rows.filter((r) => !r.why);
 for (const group of new Set(good.map((r) => r.group))) {
   const mine = good.filter((r) => r.group === group);
@@ -109,10 +116,11 @@ function count() {
 addEventListener("change", count);
 $("save").addEventListener("click", async () => {
   $("save").disabled = true;
+  const wanted = drives.filter((b) => b.checked).map((b) => b.value);
   const chosen = boxes.filter((b) => b.checked).map((b) => b.value);
   let said;
   try {
-    said = await (await fetch("save", { method: "POST", body: JSON.stringify({ folders: chosen, agreed: $("agreed").checked }) })).json();
+    said = await (await fetch("save", { method: "POST", body: JSON.stringify({ folders: chosen, drives: wanted, agreed: $("agreed").checked }) })).json();
   } catch {
     said = { problem: "The program was closed. Start “Choose folders” again." };
   }
@@ -124,6 +132,8 @@ $("save").addEventListener("click", async () => {
   }
   $("choose").hidden = $("bar").hidden = true;
   $("done").hidden = false;
+  $("connect").hidden = !wanted.length;
+  if (wanted.length) $("left-to-do").textContent = "Two steps are left, in Claude";
   // What the settings file holds now, as the program says, and what was left out by hand.
   const saved = new Set(said.saved);
   $("many").textContent = `${folders(said.saved.filter((p) => p !== d.program).length)}, and organize-me’s own`;

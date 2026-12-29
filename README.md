@@ -3,9 +3,9 @@
 Many ways to see the same files. organize-me lists the files on your drives, tells the ones that are yours from the ones you
 could get again, and draws maps of how yours could be organized. Your files stay where they are, unchanged.
 
-![Four maps of the same files: by people, by parts of a life, by place and by year](docs/maps.png)
+![Four maps of the same files: where they are now, originals with a backup and a selection, by people, and by parts of a life](docs/maps.png)
 
-*An invented person's files. Each map is a set of folders that these files could live in.*
+*An invented person's files: where they are now, how they would look with a backup, and folders that they could live in.*
 
 ## Start
 You need a computer with your files, the [Claude desktop app](https://claude.com/download) and a paid Claude plan. No terminal, no server, no key.
@@ -26,7 +26,8 @@ The steps that Claude follows are in [docs/steps.md](docs/steps.md).
 - Where names don't say enough, it reads the start of a file, so that Claude or a model on your own computer can tell what it is. It reads a few files of each group, not all.
   You can keep any folder closed, or for a model on your computer only. Every step keeps to that, and a new list on the same computer does too.
 - `taken` reads the first 200 KB of each photo of yours once, on your computer, for the day that the camera wrote there.
-- It looks into a zip or a mail archive only as far as it takes to say what that one file is: whose mail, from which years, about what.
+- It never opens a file that lies inside a zip or another packed file. It goes by the name, folder, size and date of the zip, and by the list of names that it holds.
+- It looks into a mail archive only as far as it takes to say what that one file is: whose mail, from which years, about what.
 - It leaves closed what it knows as keys, saved logins, cookies, wallets, password stores, message databases or browser profiles (also those of the browsers built into other programs). It never opens files that are only in the cloud.
   Most of these are known by name or place. One with an ordinary name is known only by its first 4 KB, which your computer reads once and doesn't keep. Not every such file can be recognised, so close a folder yourself if it holds secrets.
 - Records about other people stay closed until you decide: files that look like the health record of a patient, or like records about pupils, clients or employees. Their text is not kept, not described and not given to Claude. They are only
@@ -34,6 +35,7 @@ The steps that Claude follows are in [docs/steps.md](docs/steps.md).
   **It can miss some.** It goes by words such as "patient name" or "findings:", on the first page only. It can't see them in scans and pictures, and names of files and folders are listed as they are. If you know of a folder with such records, close it before anything is read: `allow FOLDER --who nobody`.
 - Before Claude reads the text of files, it looks over the names of their folders. Those that suggest other people's or an employer's work, such as papers to grade, applications or clients, stay back until you decide, and you are asked once for each.
   A name can hide what is inside, so say so if you know of such a folder. The steps that show Claude small pictures leave out these folders too, but don't ask about new ones.
+- A Google Drive is listed by names, folders, sizes and dates only, when you ask for it. Claude's Google Drive connector gives that list, so it goes to Claude. No file there is opened, and the steps tell Claude not to ask the connector for contents.
 - One job runs at a time, reading one thing after another, so an old slow drive is not overloaded.
 - It leaves the drive alone from 02:30 to 06:00, when backups often run. `--pause` changes that.
 - Everything it writes is in one work folder, which stays under 5 GB. A million files take about 130 MB.
@@ -51,6 +53,7 @@ python3 -m organize_me run "/Volumes/OLD DRIVE/Photos" --work /path/to/work
 python3 -m organize_me status --work /path/to/work
 python3 -m organize_me stop --work /path/to/work
 python3 -m organize_me run --work /path/to/work          # goes on where it stopped
+python3 -m organize_me refresh /path/to/folder/inside --work /path/to/work     # files changed there since: lists only this folder again
 ```
 
 `run` lists, sorts, reads the notes, and compares. It can also be stopped with Ctrl-C, by turning the computer off or by
@@ -89,6 +92,28 @@ A list holds names, sizes, dates and what was learned, never contents. A million
 older one. Other drives, network folders and second names of the same folder are left out,
 folders that can't be read are counted in `status`, and folders that are only in the cloud are named there. `--cloud-names` lists those too, which fetches their names and never their contents.
 
+## Google Drive on the same maps
+Where you keep a copy says something. If only the finished manuscript is in your Google Drive and its nine drafts are on the laptop, you chose that one. So a Google Drive can join the maps:
+
+```
+python3 -m organize_me cloud page-1.json --work /path/to/work       # an answer of Claude's Google Drive connector, as it was saved
+```
+
+Tick Google Drive in "Choose folders", or say yes when Claude asks. You connect it to Claude once, at https://claude.ai/customize/connectors. Claude asks the connector for the list, page by page, and `cloud` takes the pages in. After the last one they join your
+other files. A newer list takes the place of the older one. [docs/steps.md](docs/steps.md) has the steps. Google gives no fingerprints there, so copies are found by name and size, and by date where that is the same.
+
+If Google's or Microsoft's own app shows your cloud drive as a folder on the computer, that folder can be linked and listed like any other. The maps know it as Google Drive, OneDrive, Dropbox or iCloud Drive.
+On Windows, Google's app doesn't say which files are only in the cloud, so organize-me opens none on the drive that it shows.
+
+## Finished, in progress, or only kept
+The maps get three more ways to group, from names, folders, dates and places alone:
+- **Role:** final version, latest version (nothing says that it is finished), working version, only in a backup, in an archive. Most files show no sign of a role and get none. Files with one name and one size get one role, unless they were opened and differ. A Google Doc with the name of a Word file may be a converted copy or newer work, so its role stays open.
+- **Work:** all versions of one piece of work, wherever they are. Click a file to see its role, the reason for it, and its other versions. **Find a piece of work by name**, above the maps, lists them all: search by any word, show only finished ones or those in progress, and open one to see the final version and the drafts behind it.
+- **Kept in:** the places that have a copy, such as "Google Drive and Ada's laptop" or "Backups only". It stays right when copies count once.
+
+A version is final when its name or folder says so, when it is the only one of its versions in a cloud drive, or when it is the PDF made from the last draft. A finished file whose name has nothing in common with its drafts is not linked to them.
+To see it with an invented writer's files, try [cloud.py](examples/invented/cloud.py).
+
 ## Mine or theirs
 "Theirs" means that you could get the file again from somewhere else. The rules go first and give each file an answer, a reason and
 a confidence. For the rest:
@@ -113,9 +138,11 @@ each file takes the answer of its original. How many copies there are never deci
 computers. A program's folder doesn't speak for copies of pictures and papers either.
 
 ## See what was set aside
-On most computers nearly all files are available elsewhere, and the maps leave them out. The link above the maps shows them in about ten groups, each with
+On most computers nearly all files are generally downloadable: you could get them again. Every map shows them as one block beside your own files, drawn small so that it is easy to pass by, and one switch hides or shows it on all maps at once.
+**When in doubt, a file counts as not downloadable.** A document, photo or other file of a kind that people make stays with yours, as "not sure", if what speaks against it is only the kind of folder or format, or an answer that isn't sure of itself. Reading it can settle it later.
+The link above the maps shows the downloadable files in about ten groups, each with
 its reason and how sure that is, then the files most worth a look, and a check of 50 picked by chance. One click brings back a file with those like it, a
-folder, or a whole group. A folder of things that exist elsewhere but look hand-picked, such as saved postcards, stays on every map as one box; you can change that with a click.
+folder, or a whole group. A folder of things that you could download but look hand-picked, such as saved postcards, stays on every map as one box; you can change that with a click.
 
 Some of it can be proven. Institutions publish the fingerprints of hundreds of millions of files that come with systems and programs. `known get` downloads one such
 list once, about 1 GB, and `known` reads a few files of each group and looks them up in it:
@@ -144,8 +171,11 @@ The result is one file that other programs can read: [INVENTORY.md](INVENTORY.md
 - "Choose folders" worked on one real Windows computer. It has not been tried on a real Mac yet.
 - On Windows, listing and sorting by names were tried on one real computer. Files with two names (hard links) are not recognised there and count as copies. Rules for a whole Mac were tried with made-up answers from the system only. A whole Linux computer was listed for real.
 - Files that are the same but have different names are found by opening them, so not between two computers.
-- Files that are only in a cloud account, with nothing of them on a computer, are not listed.
-- A finished folder is not listed again. To see changes, start a new work folder.
+- Tried on a real Google Drive, by names, sizes and dates. Files that others shared are not tried yet, and nothing promises that Google's list is complete. Other cloud accounts can be listed only as folders on a computer.
+- Which disk a folder lies on is asked from the computer once. That was tried on Linux only: for a Mac and for Windows with made-up answers. Where it can't be told, folders of one computer count as one drive, and the map says so.
+- The signs for the curated selection were tried on invented files only.
+- Versions are linked by name. What is in the files is not compared for that.
+- A finished folder is not listed again by itself. `refresh FOLDER` compares that one folder with the disk: files that are gone leave the list, new ones come in, and labels, readings and marks of the others stay.
 
 ## The maps
 ```
@@ -159,6 +189,22 @@ every file by them. `maps.html` opens with a double-click and shows the same fil
 into another order and the boxes regroup. A box tells you where its files are now.
 When files have been read, a box also shows what they are, and **Names** shows them under four naming systems. No file is renamed.
 Copies count once unless you untick that. The steps for Claude are in [docs/facets.md](docs/facets.md).
+
+Two maps are always there, whoever you are:
+- **Where they are now:** every listed file in the folder where it lies today, on all your drives.
+- **Originals, backup and curated selection:** how it would look if every file of yours were on two drives, and your best work once more in a small selection. Copies that exist are colored. What is only suggested is gray with a dashed line,
+  even the whole second drive if you have only one. A copy in Google Drive counts, but is shown as likely, because Google gives no fingerprint to prove it. A second folder on the same disk doesn't count: it would break together with the first.
+  Files that are generally downloadable get no backup and no place in the selection. The map only suggests: organize-me copies nothing.
+
+The selection holds what looks like the final product of a lot of work, or was published or praised. Names, folders, dates, versions and what was read give the signs, such as eight drafts over three years, or your own name as the author of a paper. A folder called "Portfolio" is one sign among several, and says little when hundreds of files lie in it. The selection stays small, at most 100 files that nobody asked for. Each file says why it was
+picked, and you can take it out or add others. `selection` lists the files with the most signs for Claude, who judges them; your own choices always win:
+
+```
+python3 -m organize_me selection --work /path/to/work               # the 150 files with the most signs; --after 150 shows the next
+python3 -m organize_me selection answers.jsonl --work /path/to/work # {"file": 12, "answer": "in", "reason": "Her first book."}
+```
+
+To see both maps with an invented person's three drives, run [drives.py](examples/invented/drives.py).
 
 ## License
 [CC0](LICENSE.md): do what you like with it.

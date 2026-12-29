@@ -789,6 +789,8 @@ class Reading:
         """Take what `hide` finds today out of all that is kept: pages, answers, what was shared and the packets. Returns how many entries changed."""
         def clean(value):
             if isinstance(value, dict):
+                if "holds" in value:          # a zip: what stands in a file inside it is not to be kept
+                    value = {k: v for k, v in value.items() if k not in contents.INSIDE}
                 return {k: v if k in ("date", "doi", "isbn", "made") or k == "place" and AT.fullmatch(str(v)) else clean(v) for k, v in value.items()}
             if isinstance(value, list):
                 return [clean(v) for v in value]
@@ -814,7 +816,7 @@ class Reading:
                 if new != old:
                     where = [r[key]] + ([r["field"]] if extra else [])
                     self.db.execute("UPDATE %s SET %s WHERE %s = ?%s" % (table, ", ".join(c + " = ?" for c in columns), key, " AND field = ?" if extra else ""), new + where)
-                    count += 1
+                    count += table != "known"          # `share` makes that anew from the others and from file names, so it would count each time
         self.db.commit()
         for name in closed.PACKETS + ("to-describe.trial.jsonl",):
             path = Path(self.job.work) / name

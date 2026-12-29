@@ -124,7 +124,7 @@ def ended(stem, ext, more=""):
 
 
 def suggest(labelled):
-    """{system: [name or None for each file]}. No two files get the same name, whatever folders they end up in, except copies of one file."""
+    """{system: [name or None for each file]}. What is generally downloadable gets none. No two files get the same name, whatever folders they end up in, except copies of one file."""
     kinds, codes = labelled.facet("kind"), labelled.codes["kind"]
     group = {}
     found = []
@@ -133,7 +133,7 @@ def suggest(labelled):
         if code not in group:
             path = kinds.path(code)
             group[code] = path[0] if path else KIND_NAMES["other"]
-        skip = labelled.bundled[i] or labelled.secret[i] and group[code] != "Email" or labelled.rank[i] or not labelled.facts
+        skip = labelled.whose[i] == 2 or labelled.bundled[i] or labelled.secret[i] and group[code] != "Email" or labelled.rank[i] or not labelled.facts
         found.append(None if skip else parts(name, group[code], labelled.facts[i], date_text(labelled, i)))
     order = sorted((i for i, f in enumerate(found) if f), key=lambda i: (labelled.day[i], labelled.names[i], i))
     first = {s: i for i, s in enumerate(labelled.sets) if s and not labelled.rank[i]}

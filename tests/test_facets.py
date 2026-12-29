@@ -248,8 +248,8 @@ class InventedLife(unittest.TestCase):
         self.assertGreater(people, 2000)
         page = (self.work / "maps.html").read_text(encoding="utf-8")
         about = json.loads(page.split('id="about">', 1)[1].split("</script>", 1)[0])
-        self.assertEqual(about["maps"][0]["name"], "The people in it")
-        self.assertTrue(about["maps"][-1]["now"])
+        self.assertEqual(about["maps"][2]["name"], "The people in it")
+        self.assertTrue(about["maps"][0]["now"])
         self.assertNotIn("{{", page.split("<script>")[0])
         self.assertNotIn("http://", page)
 

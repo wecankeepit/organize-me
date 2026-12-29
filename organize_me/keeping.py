@@ -1,0 +1,187 @@
+"""The map of originals, backup and curated selection.
+
+Everyone gets it, whatever they have so far. Each file that isn't generally downloadable has an original and should have a copy on a second drive, and a few that a lot of work
+or praise stands behind have one more copy in a curated selection. Copies that exist are told apart from copies that are only suggested. Nothing here copies anything: it reads the labels, and the page draws them.
+"""
+from array import array
+
+from . import chosen as choosing, cloud, disks
+from .facets.rules import Facet
+from .versions import Folders, _drive
+
+ORIGINALS, BACKUP, CURATED = SECTIONS = "Originals", "Backup", "Curated selection"
+THERE, LIKELY, PLANNED = range(3)
+SECOND, WAITING, ADDED, BY_CLAUDE = "A second drive", "Not there yet", "Added by you", "Picked by Claude"
+THEIRS = 2
+
+
+class Places(Folders):
+    """Folders with the drive that each lies on, and the folder around it in which the person set things apart."""
+
+    def __init__(self, labelled, clouds, computers, on):
+        super().__init__(labelled, clouds, computers)
+        where = labelled.facet("where")
+        self.drive, self.picked = [""] * len(where.names), array("I", bytes(4 * len(where.names)))
+        self.where = where
+        for v in range(1, len(where.names)):
+            up, name = where.parents[v], where.names[v]
+            if not up:
+                self.drive[v] = clouds.get(name) or cloud.service(self.path[v]) or on[name]
+            else:
+                self.drive[v] = self.drive[up] if self.drive[up] in self.clouds else cloud.service(self.path[v]) or self.drive[up]
+                # A name such as "Portfolio" speaks for the folder and two levels below it, not for raw photos, a trash or a library in there.
+                if self.picked[up] and (self.picked[up] == up or self.picked[up] == where.parents[up]) and not choosing.NOT_CHOSEN.search(name):
+                    self.picked[v] = self.picked[up]
+            if not self.picked[v] and not self.backup[v] and (choosing.APART.match(name) or up and self.drive[v] in self.clouds and choosing.PUBLIC.search(name)):
+                self.picked[v] = v
+
+
+def drives_of(labelled, clouds, computers, known):
+    """({folder: name of its drive}, pairs that may be one disk). `known` has what the disk of each folder says of itself."""
+    where, roots = labelled.facet("where"), {}
+    for v in range(1, len(where.names)):
+        name = where.names[v]
+        if not where.parents[v] and name not in clouds:
+            address = labelled.addresses.get(name, name).replace("\\", "/")
+            if not cloud.service(address):
+                computer = computers.get(name, "This computer")
+                roots[name] = (computer, _drive(address, computer))
+    return disks.group(roots, known)
+
+
+class _Tree:
+    """The sections with their drives and folders, as one tree of values."""
+
+    def __init__(self, places):
+        self.facet, self.places, self.made, self.known = Facet("spot", "Copy", ""), places, {}, {}
+        where = places.where
+        roots = [v for v in range(1, len(where.names)) if not where.parents[v]]
+        self.alone = {v for v in roots if sum(places.drive[r] == places.drive[v] for r in roots) == 1}
+
+    def child(self, node, name):
+        key = node, name
+        if key not in self.made:
+            self.made[key] = self.facet.code((*self.facet.path(node), name)) if node else self.facet.code((name,))
+        return self.made[key]
+
+    def folder(self, node, v):
+        """The folder of today under a node. A drive with one listed folder needs no box for that folder."""
+        if not v or v in self.alone:
+            return node
+        key = node, v
+        if key not in self.known:
+            self.known[key] = self.child(self.folder(node, self.places.where.parents[v]), self.places.where.names[v])
+        return self.known[key]
+
+
+def _contents(labelled):
+    """Each content once: the rows of all its copies, without what is generally downloadable. Second names of one file on one disk are no copies."""
+    of_set = {}
+    for i, s in enumerate(labelled.sets):
+        if labelled.second[i]:
+            continue
+        if s:
+            of_set.setdefault(s, []).append(i)
+        elif labelled.whose[i] != THEIRS:
+            yield [i]
+    yield from (rows for rows in of_set.values() if any(labelled.whose[i] != THEIRS for i in rows))
+
+
+def apply(labelled, clouds, computers, known, likely=(), picks=None):
+    """
+    Lays out the three sections in `labelled.keeping`. `clouds` and `computers` are as in versions.apply, `known` has what each folder's disk says of itself, `likely` the
+    numbers of files that were found to be copies by name and size alone, and `picks` the files that the person put into the selection or took out: {file number: "in" or "out"}.
+    """
+    on, unsure = drives_of(labelled, clouds, computers, known)
+    places = Places(labelled, clouds, computers, on)
+    where, tree = labelled.codes["where"], _Tree(places)
+    sections = [tree.child(0, name) for name in SECTIONS]
+    drive = lambda i: places.drive[where[i]]  # noqa: E731
+    files, spots, states, safe = array("I"), array("I"), array("B"), array("B")
+
+    def put(i, node, state, sure=0):
+        files.append(i)
+        spots.append(node)
+        states.append(state)
+        safe.append(sure)
+
+    def under(node, i):
+        return tree.folder(node, where[i])
+
+    # What goes into the selection: the answers first, then what has enough signs. A copy that lies apart already, as in a folder "Portfolio", is part of it only then.
+    contents = []
+    for rows in _contents(labelled):
+        first = min(rows, key=lambda i: (labelled.whose[i] == THEIRS, places.backup[where[i]], drive(i) in places.clouds, bool(places.picked[where[i]]), labelled.rank[i], i))
+        contents.append((first, rows))
+    said, by_id = {}, {labelled.ids[i]: first for first, rows in contents for i in rows}
+    for id, answer in (picks or {}).items():
+        first = by_id.get(id)
+        if first is not None and (first not in said or answer[1] == "person"):
+            said[first] = answer
+    ranked = choosing.rank(labelled, places, contents)
+    whys = {i: choosing.words(clues) for _, i, _, clues in ranked}
+    whys.update((i, why) for i, (_, who, why) in said.items() if who == "claude" and why)
+    group = {i: ADDED if who == "person" else BY_CLAUDE for i, (answer, who, _) in said.items() if answer == "in"}
+    group.update(choosing.suggest([r for r in ranked if r[1] not in said], len(contents), len(group), lambda i: where[i]))
+
+    found, copies, held, curated, spare = [], {}, {}, {}, 0
+    for first, rows in contents:
+        rest = [i for i in rows if i != first]
+        chosen = next((i for i in sorted(rest, key=lambda i: labelled.rank[i]) if places.picked[where[i]]), None) if first in group else None
+        others = {}
+        for i in rest:
+            if i == chosen:
+                continue
+            if drive(i) == drive(first) or drive(i) in others:
+                spare += 1
+            else:
+                others[drive(i)] = i
+        away = [i for i in (*others.values(), chosen) if i is not None and drive(i) != drive(first)]
+        sure = 0 if not away else 1 if all(labelled.ids[i] in likely for i in away) else 2
+        found.append((first, others, chosen, sure))
+        held[drive(first)] = held.get(drive(first), 0) + 1
+        for d in others:
+            copies[d] = copies.get(d, 0) + 1
+        if chosen is not None:
+            curated[drive(chosen)] = curated.get(drive(chosen), 0) + 1
+    state_of = lambda i: LIKELY if labelled.ids[i] in likely else THERE  # noqa: E731
+    # Where missing copies would go: the disk that already holds most backups, else a cloud drive that holds as much already, else a disk that isn't there yet.
+    everywhere = sorted({*held, *copies, *curated}, key=lambda d: (d in places.clouds, -copies.get(d, 0), -held.get(d, 0), d))
+    missing, room = {}, {}
+    for first, _, _, sure in found:
+        if not sure:
+            missing[drive(first)] = missing.get(drive(first), 0) + labelled.size[first]
+    for i, size in enumerate(labelled.size):
+        room[drive(i)] = room.get(drive(i), 0) + size
+    target = {d: next((o for o in everywhere if o != d and (o not in places.clouds or missing.get(d, 0) <= room[o])), SECOND) for d in everywhere}
+    comes_from = {}
+    for first, _, _, sure in found:
+        if not sure:
+            comes_from.setdefault(target[drive(first)], set()).add(drive(first))
+    for first, others, _, sure in found:
+        put(first, under(tree.child(sections[0], drive(first)), first), THERE, sure)
+        for d, i in others.items():
+            put(i, under(tree.child(sections[1], d), i), state_of(i))
+        if not sure:
+            to = target[drive(first)]
+            node = tree.child(sections[1], to)
+            if to != SECOND:
+                node = tree.child(node, WAITING)
+            put(first, under(tree.child(node, "From %s" % drive(first)) if len(comes_from[to]) > 1 else node, first), PLANNED)
+
+    # The selection lies on one of the drives: where there is one already, else in the cloud, where it is at hand everywhere, else beside most of the originals.
+    home = max(curated, key=curated.get) if curated else next((d for d in sorted(held) + sorted(copies) if d in places.clouds), max(held, key=held.get) if held else SECOND)
+    at_home = tree.child(sections[2], home)
+    added = tree.child(at_home, ADDED)
+    for first, _, chosen, _ in found:
+        if chosen is not None:
+            put(chosen, tree.folder(tree.child(sections[2], drive(chosen)), where[chosen]), state_of(chosen))
+            if first in whys:
+                whys[chosen] = whys[first]
+        elif first in group:
+            put(first, added if group[first] == ADDED else tree.child(at_home, group[first]), PLANNED)
+    labelled.keeping = {"files": files, "spots": spots, "states": states, "safe": safe, "names": tree.facet.names, "parents": tree.facet.parents,
+                        "sections": sections, "added": added, "home": home, "drives": sorted(held.keys() | copies.keys() | curated.keys()), "clouds": sorted(places.clouds), "second": SECOND, "waiting": WAITING,
+                        "spare": spare, "unsure": [list(p) for p in unsure], "picks": [[i, a[0]] for i, a in said.items() if a[1] == "person"],
+                        "whys": whys, "ranked": [(points, i, group) for points, i, _, _ in ranked]}
+    return labelled

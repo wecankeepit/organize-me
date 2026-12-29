@@ -15,7 +15,7 @@ sys.path[:0] = [str(REPO), str(REPO / "tests")]
 import tidy  # noqa: E402,F401
 from test_reader import run as quietly  # noqa: E402
 from test_pictures import bmp  # noqa: E402
-from organize_me import closed, contents, inventory, keys, known, naming, pictures, read, reader, scan, taken, work  # noqa: E402
+from organize_me import closed, contents, disks, inventory, keys, known, naming, pictures, read, reader, scan, taken, work  # noqa: E402
 
 touched = None          # while this is a list, every file or program that this process opens is written into it
 
@@ -33,7 +33,7 @@ class Closed(unittest.TestCase):
         self.base = Path(tempfile.mkdtemp()).resolve()
         self.addCleanup(shutil.rmtree, self.base)
         self.home, self.work = self.base / "home", self.base / "works" / "one"
-        self.filled = 0
+        self.filled, self.listed = 0, set()
 
     def put(self, name, data="Some words. " * 3000):
         path = self.home / name
@@ -45,9 +45,13 @@ class Closed(unittest.TestCase):
         """Runs one command. Returns what it said, and what it opened in the listed folder."""
         global touched
         touched = []
+        if args[0] in ("run", "refresh"):
+            self.listed.update(str(a) for a in args[1:2])
+        # A Mac is asked with "df" which disk a listed folder lies on. That opens nothing. Asking about any other place would still be noticed.
+        disk = {"df -P " + folder for folder in self.listed}
         try:
             code, out = quietly(*args, "--work", work or self.work)
-            opened = [t for t in touched if str(self.home) in t]
+            opened = [t for t in touched if str(self.home) in t and t not in disk]
         finally:
             touched = None
         self.assertEqual(code, 0, out)
@@ -76,7 +80,7 @@ class Closed(unittest.TestCase):
         """{step: what it opened in the listed folder}"""
         (self.work / "facets.json").write_text('{"facets": []}')
         known.write_list(self.work / known.FILE_NAME, ["0" * 40])
-        return {step: self.go(*step)[1] for step in self.STEPS}
+        return {**{step: self.go(*step)[1] for step in self.STEPS}, ("refresh",): self.go("refresh", self.home)[1]}
 
     def test_no_step_opens_a_file_in_a_closed_folder(self):
         for folder in ("open", "shut", "shut/deep/er"):
@@ -90,6 +94,13 @@ class Closed(unittest.TestCase):
         # The steps do open the same files next to it, so there was something to leave out.
         for step in ("run", "known", "taken", "describe", "next", "pictures"):
             self.assertTrue(any(str(self.home / "open") in o for s, opened in found.items() if s[0] == step for o in opened), step)
+
+    def test_a_mac_is_asked_only_for_the_disk_of_the_listed_folder(self):
+        self.one_of_each("shut")
+        with mock.patch.object(disks.of, "__defaults__", ("darwin",)), mock.patch.object(disks.subprocess, "run", wraps=disks.subprocess.run) as asked:
+            _, opened = self.go("run", self.home, "--pause", "none", "--names-only")
+        self.assertEqual(opened, [])
+        self.assertEqual([c.args[0] for c in asked.call_args_list if c.args[0][0] == "df"], [("df", "-P", str(self.home))])
 
     def test_a_step_that_forgets_to_leave_them_out_is_refused(self):
         self._refused(False)
@@ -139,7 +150,7 @@ class Closed(unittest.TestCase):
     def test_every_file_is_opened_through_the_guard(self):
         """Whoever finds a file's place on the disk must be known here, and be tried in the two tests above."""
         uses = {p.name for p in (REPO / "organize_me").rglob("*.py") if re.search(r"(?<!def )\bdisk_path\(", p.read_text("utf-8"))}
-        self.assertEqual(uses, {"scan.py", "read.py", "known.py", "taken.py", "reader.py", "looking.py", "describe.py"})
+        self.assertEqual(uses, {"scan.py", "read.py", "known.py", "taken.py", "reader.py", "looking.py", "describe.py", "refresh.py"})
         opens = {p.name for p in (REPO / "organize_me").rglob("*.py") if re.search(r"\bos\.open\(", p.read_text("utf-8"))}
         self.assertEqual(opens, {"read.py"})
 

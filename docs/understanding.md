@@ -24,6 +24,7 @@ gap stays a gap. The original names and folders are always kept beside the sugge
 ## 1. An item is a file
 - The thing to describe, name and place is always the file as it lies on the drive. A zip or a mail archive that holds thousands of things is one file.
 - **It is looked into only as far as naming and placing it needs.** For a zip or tar: how many files it lists, their endings, and 40 names from its whole length.
+  No file inside it is opened. Word, Excel and similar documents are zips to a program but one document to a person, so they are read as documents.
   For a mail archive (`.pst`, `.ost`, `.mbox`): twelve pieces of it, at most 1.5 MB however large it is, which give the most common addresses, the years and some subjects.
   That is enough for "Work mail of Nell, 2004 to 2009". The messages themselves are not organized. Outlook's files were tried only on an imitation so far.
 - **Text in the wrong alphabet** is noticed before a reader sees it. Old one-byte text that was taken for two-byte text looks Chinese; it is put right. What stays garbled is dropped: signs that no text uses, six alphabets

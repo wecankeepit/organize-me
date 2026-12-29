@@ -39,6 +39,7 @@ class Places:
     def __init__(self, root, system=sys.platform, table=None):
         self.root, self.device = root, os.lstat(root).st_dev
         self.devices, self.not_here, self.mounts, self.enter = {self.device}, {}, {}, set()
+        self.hidden = False     # the computer doesn't tell which files are only in the cloud
         self.own = {}           # folders in here that are linked by themselves, by name
         if system == "darwin" and os.path.realpath(root) == "/":
             self.not_here["/System/Volumes"] = AGAIN

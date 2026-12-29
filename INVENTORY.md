@@ -22,26 +22,31 @@ for row in db.execute("SELECT * FROM inventory WHERE answer != 'theirs' AND side
 | `size` | Bytes. Empty if the computer could not read it. |
 | `modified`, `created` | Seconds since 1970, UTC. `created` is often empty. Table `clocks` keeps how far the computer's own time was from UTC, so that every map gives the day as it was there. |
 | `secret` | Empty, or why the file must not be opened (`keys`, `password store` …). A mail archive with `mail database` may be looked into only to say what it is. |
-| `cloud` | 1 when only a placeholder is here, so that opening it would download it. 2 when the file is on another computer whose list was joined. |
+| `cloud` | 1 when only a placeholder is here, so that opening it would download it. 2 when the file is on another computer, or in a cloud drive, whose list was joined. |
 | `sidecar` | 1 for a `._name` file, which a Mac writes beside `name` on some drives. Leave these out of maps. |
 | `hard_link` | The same text on two rows means one file under two names, taking space once. Always empty for files listed on Windows, so there such files count as copies, and their space counts twice in the totals of `status`. |
 | `bundle_id`, `bundle`, `bundle_kind` | Set inside a folder that people see as one item, such as a photo library or an app: its number, path and kind. |
 | `answer`, `confidence` | `mine`, `theirs` or `unsure`, and 0 to 1. A file not sorted yet is `unsure` with 0. |
 | `rule`, `reason` | What decided, and a sentence for people. |
-| `copy_group`, `copy_evidence` | Files with the same number are copies. `name`: same size, name and date, never opened. `order`: a numbered folder holds files of the same sizes in the same order as another folder, never opened. `parts`: the start, middle and end match too. `whole`: everything in them matches. |
+| `copy_group`, `copy_evidence` | Files with the same number are copies. `name`: same size, name and date, never opened. `order`: a numbered folder holds files of the same sizes in the same order as another folder, never opened. `likely`: same name and exact size with another date, where one of them can't be opened here, as in a cloud drive. `parts`: the start, middle and end match too. `whole`: everything in them matches. |
 
 `theirs` means "you could get it again from somewhere else", not only "someone else made it". How many copies there are never decides it: a person's
 own photo may be on all their computers and in the cloud. With the rule `collected`, each file is `theirs`, but somebody chose and kept them, such as
 saved postcards. The choice exists only here, so the maps show each such folder as one box, "Collected by you".
 
 ## Other tables
-`joined` says which roots came from other computers' lists, with the folder as that computer names it, and `brought` holds what was learned there (`several.py`).
+`joined` says which roots came from other computers' lists, or from a cloud drive's (`source` begins with `cloud:`), with the folder as that computer names it, and `brought` holds what was learned there (`several.py`).
 `places` holds what the person said about places that aren't linked: still to come or left out (`covered.py`).
 
-`roots` and `dirs` hold the folders, also the ones that could not be read (`state` is `failed` or `skipped`, `why` says why).
+`disks` holds the disk that each root lies on, as its computer names it, so that two folders on one disk don't count as each other's backup (`disks.py`). It is empty where the computer couldn't tell.
+`picks` holds what the person or Claude put into the curated selection or took out, by root, folder and name (`chosen.py`). The person's answer wins.
+
+`roots` and `dirs` hold the folders, also the ones that could not be read (`state` is `failed` or `skipped`, `why` says why; `again` or `gone` only while `refresh` works).
 `answers` holds what Claude or the person said about a folder. `marks` holds what the person marked in the maps page: files, files alike, folders or a whole group (`marks.py`). `proofs` holds the files that were looked up in the public list of published files: their
 SHA-1, whether they are on it, and whether a camera's or a publisher's details are in them (`known.py`). `matched` holds the pairs that `order` found. `reads` and `looked` remember which files were opened, so that
 none is opened twice. `taken` holds the moment that a camera wrote into a photo, in the camera's own time and as it stands there: empty text where there is none, or where no camera model is named with it (`camera` is 2 where one is) (`taken.py` decides which can be believed). `meta` holds the settings.
+
+A label may be more careful than `answer`: the maps count a file of a kind that people make as `unsure` when it is `theirs` with less than 0.6, or with less than 0.8 by a rule that knows only the folder or the format. What a copy or the person decided stays.
 
 ## Rules
 - One program writes at a time. Anything may read meanwhile.

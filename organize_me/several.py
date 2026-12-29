@@ -12,25 +12,28 @@ import time
 import zipfile
 from pathlib import Path
 
-from . import clock, closed, inventory, marks
+from . import clock, closed, disks, inventory, marks
 from .facets.facts import FILE_NAME as READINGS
 from .work import Refused, folder_size
 
 ELSEWHERE = 2
+CLOUD = "cloud:"                # how `joined.source` begins for the list of a cloud drive, which belongs to no computer
 ABOUT_FILES = ("sorted", "copies", "reads", "looked", "proofs", "brought", "taken")
 PIECE = 1 << 20
 
 
 def pack(job):
-    """Writes this computer's own list into one file, small enough to carry. Returns its path."""
+    """Writes this computer's own list into one file, small enough to carry, with the lists of cloud drives that are here. Returns its path."""
     own = job.db.execute("SELECT * FROM roots WHERE id NOT IN (SELECT root_id FROM joined)").fetchall()
-    if not own:
-        raise Refused("There is no list of this computer's own files here yet. Use `run` first.")
+    drives = job.db.execute("SELECT r.* FROM roots r JOIN joined j ON j.root_id = r.id WHERE j.source LIKE ? ORDER BY r.id", (CLOUD + "%",)).fetchall()
+    if not own and not drives:
+        raise Refused("There is no list of this computer's own files or of a cloud drive here yet. Use `run` first.")
     left = [r["path"] for r in own if not r["finished"]]
     if left:
         raise Refused("Not everything has been listed yet: %s. Run `run` again first, so that no files are missing from the maps." % ", ".join(left))
     clock.keep(job.db)
-    name = "list-of-%s.zip" % (re.sub(r"[^\w-]+", "-", own[0]["computer"]).strip("-") or "computer")
+    disks.keep(job.db)
+    name = "list-of-%s.zip" % (re.sub(r"[^\w-]+", "-", (own or drives)[0]["computer"]).strip("-") or "computer")
     job.db.commit()
     job.uses_drive = False
     with zipfile.ZipFile(job.work / name, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as out:
@@ -110,17 +113,21 @@ def join(job, path, computer=None):
             open(old, "wb").close()         # emptied and not deleted, because some shared folders refuse that
 
 
-def _take_in(job, path, facts, computer):
+def _take_in(job, path, facts, computer, who=None):
+    """`who` names the source, when it is not the computer that made the list."""
     db = job.db
     source = inventory.connect(path)
     try:
-        away = {r[0] for r in source.execute("SELECT root_id FROM joined")} if has(source, "joined") else set()
+        away = {r["root_id"]: r for r in source.execute("SELECT * FROM joined")} if has(source, "joined") else {}
         roots = [dict(r) for r in source.execute("SELECT * FROM roots ORDER BY id") if r["id"] not in away]
-        who = hashlib.sha256(("%r %s" % (roots[0]["started"], roots[0]["path"])).encode()).hexdigest()[:16] if roots else ""
-        tables = {t for t in ("proofs", "marks", "places", "clocks", "taken") if has(source, t)}
+        # A cloud drive has one list, whichever computer it was made on.
+        drives = [dict(r, path=away[r["id"]]["path"], at=away[r["id"]]["source_root"], who=away[r["id"]]["source"])
+                  for r in source.execute("SELECT * FROM roots ORDER BY id") if r["id"] in away and away[r["id"]]["source"].startswith(CLOUD)]
+        who = who or (hashlib.sha256(("%r %s" % (roots[0]["started"], roots[0]["path"])).encode()).hexdigest()[:16] if roots else "")
+        tables = {t for t in ("proofs", "marks", "places", "clocks", "taken", "disks", "picks") if has(source, t)}
         mine = db.execute("SELECT 1 FROM roots").fetchone()
-        if not roots or mine and marks.identity(db) == marks.identity(source):
-            raise Refused("That is the list of this work folder itself." if roots else "That list is empty.")
+        if not roots + drives or mine and marks.identity(db) == marks.identity(source):
+            raise Refused("That is the list of this work folder itself." if roots + drives else "That list is empty.")
     finally:
         source.close()
     db.commit()
@@ -130,13 +137,23 @@ def _take_in(job, path, facts, computer):
     try:
         db.execute("BEGIN")
         closed.listing(db)
-        name = computer or _free_name(db, roots[0]["computer"], who)
-        files = sum(_one(job, r, who, name, tables, bool(facts)) for r in roots)
-        db.execute("DELETE FROM main.places WHERE source = ?", (who,))
-        if "places" in tables:      # what the person said there about folders that aren't linked
+        names, files = [], 0
+        if roots:
+            name = computer or _free_name(db, roots[0]["computer"], who)
+            files = sum(_one(job, r, who, name, tables, bool(facts)) for r in roots)
+            names.append(name)
+            db.execute("DELETE FROM main.places WHERE source = ?", (who,))
+        for r in drives:
+            here = db.execute("SELECT r.finished FROM main.joined j JOIN main.roots r ON r.id = j.root_id WHERE j.source = ?", (r["who"],)).fetchone()
+            if here and here[0] and here[0] >= (r["finished"] or 0):
+                continue                # the list that is here is as new, or newer
+            name_of_drive = _free_name(db, r["computer"], r["who"])
+            files += _one(job, r, r["who"], name_of_drive, tables, bool(facts))
+            names.append(name_of_drive)
+        if roots and "places" in tables:      # what the person said there about folders that aren't linked
             db.execute("INSERT OR IGNORE INTO main.places SELECT CASE computer WHEN ? THEN ? ELSE computer END, place, state, ? FROM other.places WHERE source = ''", (roots[0]["computer"], name, who))
         db.commit()
-        return name, files
+        return " and ".join(names) or "nothing, because the lists here are as new", files
     except BaseException:
         db.rollback()
         raise
@@ -165,7 +182,8 @@ def _free_name(db, name, who):
 def _one(job, r, who, computer, tables, facts):
     """Takes in one listed folder. Everything happens in one step, so a stop leaves the older list as it was."""
     db = job.db
-    known = db.execute("SELECT root_id FROM joined WHERE source = ? AND source_root = ?", (who, r["id"])).fetchone()
+    at = r.get("at", r["id"])
+    known = db.execute("SELECT root_id FROM joined WHERE source = ? AND source_root = ?", (who, at)).fetchone()
     # Two Macs both have a folder "/", so the name of the computer goes before it. joined.path has the plain one.
     path = "%s: %s" % (computer, r["path"])
     if known:
@@ -174,7 +192,7 @@ def _one(job, r, who, computer, tables, facts):
         db.execute("UPDATE joined SET path = ?, taken = ? WHERE root_id = ?", (r["path"], time.time(), root))
     else:
         root = db.execute("INSERT INTO roots (path, label, computer, started, finished) VALUES (?, ?, ?, ?, ?)", (path, r["label"], computer, r["started"], r["finished"])).lastrowid
-        db.execute("INSERT INTO joined VALUES (?, ?, ?, ?, ?)", (root, who, r["id"], r["path"], time.time()))
+        db.execute("INSERT INTO joined VALUES (?, ?, ?, ?, ?)", (root, who, at, r["path"], time.time()))
     for table in ("new_dir", "new_file"):
         db.execute("CREATE TEMP TABLE IF NOT EXISTS %s (theirs INTEGER PRIMARY KEY, ours INTEGER UNIQUE)" % table)
         db.execute("DELETE FROM %s" % table)
@@ -210,6 +228,11 @@ def _one(job, r, who, computer, tables, facts):
     db.execute("DELETE FROM main.clocks WHERE root_id = ?", (root,))
     if "clocks" in tables:
         db.execute("INSERT INTO main.clocks SELECT ?, jumps FROM other.clocks WHERE root_id = ?", (root, r["id"]))
+    db.execute("DELETE FROM main.disks WHERE root_id = ?", (root,))
+    if "disks" in tables:
+        db.execute("INSERT INTO main.disks SELECT ?, disk FROM other.disks WHERE root_id = ?", (root, r["id"]))
+    if "picks" in tables:
+        db.execute("INSERT OR IGNORE INTO main.picks SELECT ?, folder, name, answer, who, reason FROM other.picks WHERE root_id = ?", (root, r["id"]))
     if "taken" in tables:
         db.execute("INSERT INTO main.taken SELECT n.ours, t.made, t.failed, %s FROM other.taken t JOIN new_file n ON n.theirs = t.file_id" % ("t.camera" if any(c[1] == "camera" for c in db.execute("PRAGMA other.table_info(taken)")) else "NULL"))
     if facts:

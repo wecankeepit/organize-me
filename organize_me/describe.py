@@ -37,6 +37,7 @@ CREATE TABLE IF NOT EXISTS series_said (number INTEGER PRIMARY KEY, series TEXT 
 # need: 'model' or 'claude' is who should read the kept page, 'twin' that one just like it is read instead, '' is nobody, 'nothing' that nothing could be read, and 'trial' a page kept to compare models.
 SHORT = 1400                  # letters of a page that is short: what a program filled in, and no first page of something long
 FEWEST = 5                    # numbered files in one folder that are a series
+BY_HAND = set("jnt goodnotes notability xopp xoj rnote inkml".split())      # what programs for handwriting save
 NEARLY_ALL = 0.8              # of the files of one kind in a folder, for a series that has its name from the folder
 MOST_A_DAY = 400              # more photos than this under one date were copied that day, not taken
 FILMS = set("mp4 m4v mov avi mpg mpeg mts m2ts 3gp".split())
@@ -98,7 +99,7 @@ _MACHINE = re.compile(r"(?i)skip (to|nav)|table of contents|have a question|\bpl
 # What a web server says instead of a page.
 _DEAD = re.compile(r"(?i)^\s*(index of /|((directory |page )?access|directory listing|this page)\b.{0,30} (is |was )?(forbidden|denied)\b|\W*(error )?40[134]\b|object moved|moved permanently|forbidden\b|not found\b|it works!|redirecting\b|(your )?session (has )?expired)")
 _DULL = set("data test tests files file output input images image assets static public build temp cache logs docs source samples sample example examples results result misc part parts chunk chunks split shard block".split())
-_HEAPS = set("desktop downloads downloaded pictures photos photographs music movies videos sounds sound songs tracks clips recordings scans scanner camera dcim import imports export exports saved icons sprites textures thumbnails thumbs frames tiles assets resources program programs software system backup backups archive archives folder folders various unsorted disc disk disks media library project projects unknown album artist shared private public work home users user".split())      # folders for anything, or made for a program
+_HEAPS = set("desktop drawings drawing sketches notes journal journals designs downloads downloaded pictures photos photographs music movies videos sounds sound songs tracks clips recordings scans scanner camera dcim import imports export exports saved icons sprites textures thumbnails thumbs frames tiles assets resources program programs software system backup backups archive archives folder folders various unsorted disc disk disks media library project projects unknown album artist shared private public work home users user".split())      # folders for anything, or made for a program
 SMALL_WORDS = set("the and for with from that this into over under about are was were not but you your our its his her their all any new".split())
 NO_PROSE = set("css scss sass less url webloc csv tsv qif ofx".split())       # sorted with web pages and tables, and written by or for a program
 
@@ -375,10 +376,24 @@ def _numbered(name):
 
 
 def _by_folder(kind, folder, name):
-    """The title of a file that has nothing but a number, from the name of its folder: "Songs from the mill 07". Or '', if either tells too little."""
+    """
+    The title of a file that has nothing but a number, from the name of its folder: "Songs from the mill 07". Or '', if either tells too little. The number may stand
+    there twice, as in "07 Track 07". Drawings and handwritten notes may have a date in its place, which their programs put there.
+    """
     inside, stem = folder.rpartition("/")[2], name.rpartition(".")[0]
-    numbers = re.findall(r"\d+", stem)
-    if kind not in ("audio", "video", "photo", "design") or len(numbers) != 1 or len(numbers[0]) > 3 or telling(name) or _CAMERA_NAME.match(stem) or CODED.search(inside) or _WHEN.search(inside):
+    by_hand = name.rpartition(".")[2].lower() in BY_HAND
+    if kind not in ("audio", "video", "photo", "design") and not by_hand or telling(name):
+        return ""
+    when = _WHEN.search(stem) if kind == "design" or by_hand else None
+    if when:
+        numbers = [stem[when.start():].strip(" .-_")]       # with the time or the number after it, so that two of one day differ
+        if re.search(r"\d", stem[:when.start()]) or re.search(r"[^\W\d_]", numbers[0]):
+            return ""
+    else:
+        numbers = re.findall(r"\d+", stem)
+        if not numbers or len(set(map(int, numbers))) != 1 or len(numbers) > 2 or len(numbers[0]) > 3:
+            return ""
+    if _CAMERA_NAME.match(stem) or CODED.search(inside) or _WHEN.search(inside):
         return ""
     if not any(len(w) > 3 and w.isalpha() and w not in _DULL and w not in _HEAPS for w in words(telling(inside + ".x"))):
         return ""
@@ -613,6 +628,7 @@ class Describing:
             f = self.files.get(r["file_id"])
             if f and "failed" not in marks[r["file_id"]]:
                 facts, need = by_code(f["name"], f["kind"], f["ext"], marks[r["file_id"]], r["text"], owner, self.held(r["file_id"]))
+                facts = {k: v if k == "date" else contents.hide(v) for k, v in facts.items()}         # "PIN" and its number may stand apart in the file, and side by side here
                 self.db.execute("UPDATE outlines SET facts = ?, need = ? WHERE file_id = ?", (json.dumps(facts, ensure_ascii=False), "claude" if r["need"] == "claude" else need, r["file_id"]))
         self.pair()
         self.db.commit()

@@ -8,7 +8,7 @@ import json
 import re
 from collections import namedtuple
 
-from . import closed, inventory, known, marks, naming, records, worktrees
+from . import closed, cloud, inventory, known, marks, naming, records, worktrees
 from .installers import Installers
 from .projects import Projects
 
@@ -70,6 +70,7 @@ class Folders:
             self.remotes[folder] = json.loads(found)
         for a in db.execute("SELECT * FROM answers ORDER BY who = 'person', id"):
             self.told.setdefault((a["root_id"], a["folder"]), []).append(a)
+        self.others = {r[0] for r in db.execute("SELECT d.id FROM dirs d JOIN joined j ON j.root_id = d.root_id WHERE d.depth = 1 AND d.name = ? AND j.source LIKE ?", (cloud.OTHERS, cloud.SOURCE + "%"))}
         self.seen = {}
         self.copies = worktrees.Copies(db)
         projects = Projects(db)
@@ -78,6 +79,8 @@ class Folders:
     def _own(self, d, above):
         low = d["name"].lower()
         inside = self.children.get(d["id"], ())
+        if d["id"] in self.others:
+            return says("unsure", 0.5, "shared", "Someone else shared it with you. It lies in their drive, not in yours.")
         if low in TRASH:
             return says("unsure", 0.5, "trash", "It was put in the trash.", True)
         if low in SYSTEM_DUST:
@@ -175,7 +178,7 @@ PRIVATE = re.compile(
     r"boarding pass|itinerary|booking|tickets?|reservation|guest list|speech|thesis|essay|draft|my|our|family)(?![a-z])", re.I)
 PRIVATE_FOLDER = re.compile(r"(?<![a-z])(invoices?|receipts?|statements?|bank|tax(es)?|contracts?|payslips?|insurance|medical|homework|letters)(?![a-z])", re.I)
 SOFTWARE_TEXT = re.compile(r"^(readme|licen[cs]e|copying|changelog|changes|notice|authors|install|eula|release ?notes)\b", re.I)
-EDITABLE = {"doc", "docx", "docm", "odt", "rtf", "txt", "md", "pages", "wpd", "wps", "tex"}
+EDITABLE = {"doc", "docx", "docm", "odt", "rtf", "txt", "md", "pages", "wpd", "wps", "tex", "gdoc"}
 FROM_CAMERA_RAW = {"cr2", "cr3", "nef", "arw", "dng", "orf", "rw2", "raf", "srw", "pef", "heic", "heif"}
 MAIL_HOSTS = ("mail.", "outlook.", "webmail.")
 SHARED_HOSTS = ("docs.google", "drive.google", "googleusercontent", "dropbox", "icloud", "onedrive", "sharepoint", "wetransfer", "box.com", "slack")
@@ -334,6 +337,7 @@ def sort_files(job, me=None, units=False):
             _write(db, batch)
             job.check("%s files sorted" % format(count, ","))
     _write(db, batch)
+    _own_books(db)
     _use_copies(db)
     idle = marks.apply(db)          # first, because a mark for a whole group names the reason that the rules gave
     found = known.Units(db, job.work) if units or db.execute("SELECT 1 FROM proofs WHERE listed = 1").fetchone() else None
@@ -378,9 +382,30 @@ def _write(db, batch):
 # What a copy may be judged by. These rules and answers are about the file itself. The second ones only know the folder, and a program's folder can hold
 # a picture or paper of the person's, so they speak only for kinds that people don't make. No rule counts how many copies there are:
 # the person's own photo may be on each of their computers and in the cloud.
+BOOK_SOURCES = ("doc", "docx", "odt", "rtf", "pages", "tex", "wpd", "wps", "indd", "md", "gdoc")
 KNOWS_FILE = ("installer", "program part", "release name", "music", "book", "paper", "manual", "download mark", "claude", "person", "collected")
 KNOWS_FOLDER = ("system", "app", "packages", "source download", *PROGRAMS)
 MADE_BY_PEOPLE = ("photo", "video", "audio", "document", "sheet", "slides", "design", "email", "contacts", "archive")
+
+
+def _own_books(db):
+    """What lies among books or looks like one is the person's own when the text that it was made from is theirs too."""
+    from .versions import Name          # versions.py uses the labels, which use much else
+    books = db.execute("SELECT f.id, f.dir_id, f.name FROM files f JOIN sorted s ON s.file_id = f.id JOIN reasons r ON r.id = s.reason_id "
+                       "WHERE r.rule = 'book' AND f.ext IN ('pdf', 'epub')").fetchall()
+    if not books:
+        return
+    named = {}
+    for id, folder, name in books:
+        name = Name(name)
+        if name.key:
+            named.setdefault((None if name.strong else folder, name.key), []).append(id)
+    found = set()
+    for folder, name in db.execute("SELECT f.dir_id, f.name FROM files f JOIN sorted s ON s.file_id = f.id WHERE s.answer = 'mine' AND f.ext IN (%s)" % ",".join("?" * len(BOOK_SOURCES)), BOOK_SOURCES):
+        name = Name(name)
+        found.update(named.get((None if name.strong else folder, name.key), ()))
+    reason = inventory.reason_id(db, "own book", "You have the text that it was made from.")
+    db.executemany("UPDATE sorted SET answer = 'mine', confidence = 0.8, reason_id = ? WHERE file_id = ?", [(reason, id) for id in sorted(found)])
 
 
 def _use_copies(db):

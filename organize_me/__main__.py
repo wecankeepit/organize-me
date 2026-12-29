@@ -1,6 +1,7 @@
 """organize-me: list files once, tell yours from ones you could get again, and never change any of them.
 
   python3 -m organize_me run FOLDER     list, sort and compare a folder; the same command goes on after a stop
+  python3 -m organize_me refresh FOLDER compare one listed folder with the disk: drops what is gone, adds what is new, keeps what is known of the rest
   python3 -m organize_me status         how far it is
   python3 -m organize_me covered        which folders are covered and which aren't yet; name PLACES to note them for later, or with --state out or done
   python3 -m organize_me stop           stop the running job; nothing is lost
@@ -11,9 +12,11 @@
   python3 -m organize_me known          look up a few files of each set-aside group in it, on this computer; stops at the gate
   python3 -m organize_me survey         what the files are about, for Claude to propose facets from
   python3 -m organize_me check          how well Claude's facets fit
+  python3 -m organize_me selection [FILE]   the files with most signs of work or praise, for Claude to judge; with FILE, take in the answers
   python3 -m organize_me maps           the page with the maps
   python3 -m organize_me pack           put this computer's list into one file, to take to another computer
   python3 -m organize_me join FILE      take in the list of another computer, for one map of both; again for a newer one
+  python3 -m organize_me cloud FILES    take in the list of a Google Drive, from saved answers of Claude's connector; docs/steps.md
   python3 -m organize_me gates          how many files stand at each gate, and what the next pass would take
   python3 -m organize_me next           open the files most worth reading, and write to-read.txt for a reader; stops at the gate
   python3 -m organize_me learn FILE     take in the reader's answers, one JSON line each
@@ -43,12 +46,12 @@ import sys
 import time
 from pathlib import Path
 
-from . import choose, closed, covered, describe, inventory, known, mapping, marks, others, pictures, questions, read, reader, scan, several, sorter, taken, work
+from . import choose, chosen, closed, cloud, covered, describe, inventory, known, mapping, marks, others, pictures, questions, read, reader, refresh, scan, several, sorter, taken, work
 
 
 def parser():
     p = argparse.ArgumentParser(prog="organize_me", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("do", choices=["run", "scan", "sort", "look", "copies", "status", "covered", "stop", "questions", "answer", "marks", "known", "pack", "join", "survey", "check", "maps",
+    p.add_argument("do", choices=["run", "refresh", "scan", "sort", "look", "copies", "status", "covered", "stop", "questions", "answer", "marks", "known", "pack", "join", "cloud", "survey", "check", "selection", "maps",
                                   "allow", "gates", "next", "learn", "compare", "pictures", "alike", "same", "read-here", "share", "correct", "undo", "describe", "taken"])
     p.add_argument("what", nargs="*", help="the folder for run and scan, the file for answer (- reads from the input)")
     p.add_argument("--linked", metavar="FOLDER", help="for run: the folders that the person named in this folder with \"Choose folders\"; no others")
@@ -63,8 +66,10 @@ def parser():
     p.add_argument("--names-only", action="store_true", help="for run: list and sort by names, folders, sizes and dates, and open no file; a later run goes on from there")
     p.add_argument("--closed-as", metavar="WORK", help="for run and scan: also keep closed what is closed in the list of this older work folder; those beside the new one are looked at anyway")
     p.add_argument("--minutes", type=float, help="stop by itself after this long")
+    p.add_argument("--flat", action="store_true", help="for refresh: compare only what lies directly in the folder; folders in it that are listed already are not opened")
     p.add_argument("--retry", action="store_true", help="try folders again that could not be read; with next and pictures: files that could not be made out")
     p.add_argument("--work-inside", action="store_true", help="allow a work folder inside the scanned folder; it is left out of the list")
+    p.add_argument("--part", action="store_true", help="for cloud: use the pages that are there, although more would follow")
     p.add_argument("--state", choices=["later", "out", "done"], default="later", help="for covered: these places are still to come, stay out, or come off the list")
     p.add_argument("--by", choices=["claude", "person"], default="claude", help="who gave the answers")
     p.add_argument("--limit", type=int, default=40, help="how many questions to show")
@@ -84,6 +89,7 @@ def parser():
     p.add_argument("--series", type=int, metavar="N", help="for describe: show 4 pictures of each of so many photo series, in to-see.txt")
     p.add_argument("--model", help="for read-here: the model's name in Ollama; for learn: who read")
     p.add_argument("--facets", help="the facets file for check and maps, if it is not facets.json in the work folder")
+    p.add_argument("--after", type=int, default=0, metavar="N", help="for selection: go on after the first N files")
     p.add_argument("--title", help="a title for the maps")
     p.add_argument("--note", default="", help="a line under the maps' title")
     p.add_argument("--invented", action="store_true", help="for maps of examples: say on top of the page that everything in it is invented")
@@ -176,7 +182,7 @@ def describing(a, now):
         if lost:
             say("%d files lost the date written inside them, because an older version hid it by mistake. Name a copy of files.readings.sqlite from before that after `--again`, or use `describe --dates`, which opens only these files." % lost)
         if pass_.cleaned:
-            say("Took numbers or codes that could open an account or a call out of %d kept entries. `share` and `maps` renew what was made from them." % pass_.cleaned)
+            say("Took numbers or codes that could open an account or a call out of %d kept entries. That includes details of files inside zips, which are no longer kept. `share` and `maps` renew what was made from them." % pass_.cleaned)
     elif a.refused:
         ids = _in_packet(where / "to-read.txt")
         waiting = {r[0] for r in now.db.execute(reader.WAITING)}
@@ -387,13 +393,20 @@ def main(argv=None):
             say(covered.text(covered.coverage(db)))
             db.close()
             return 0
-        if a.do in ("survey", "check", "maps"):
+        if a.do == "selection" and a.what:
+            db = inventory.connect(a.work, write=True)
+            try:
+                say("Took in %d answers. Make the maps again." % chosen.take(db, sys.stdin.readlines() if a.what[0] == "-" else open(a.what[0], encoding="utf-8").readlines()))
+            finally:
+                db.close()
+            return 0
+        if a.do in ("survey", "check", "selection", "maps"):
             if a.timezone is not None:
                 work.zone(a.timezone)
                 db = inventory.connect(a.work, write=True)
                 work.settings(db, timezone=a.timezone)
                 db.close()
-            return mapping.run(a.do, a.work, a.facets, a.title, a.note, a.invented)
+            return mapping.run(a.do, a.work, a.facets, a.title, a.note, a.invented, a.after)
         if a.do == "questions":
             db = inventory.connect(a.work)
             print(json.dumps(questions.questions(db, a.limit), ensure_ascii=False, indent=1))
@@ -420,6 +433,10 @@ def main(argv=None):
                     folders, left = choose.linked(a.linked)
                     for folder, why in left:
                         say("Left out: %s. %s." % (folder, why))
+                    wanted = [d for d in choose.wishes(a.linked) if not job.db.execute("SELECT 1 FROM joined j JOIN roots r ON r.id = j.root_id WHERE r.label = ?", (d,)).fetchone()]
+                    for drive in wanted:        # so that it stands under "Not covered yet" until its list is here
+                        covered.say(job.db, [drive], drive)
+                        say("The person also wants %s on the maps, and its list is not here yet. docs/steps.md says how to get it." % drive)
                     a.what, a.work_inside = a.what + folders, True      # the work folder is left out of the list
                 if a.what:
                     closed.carry(job, a.closed_as)
@@ -436,6 +453,10 @@ def main(argv=None):
                         scan.scan(job, root, a.retry)
                     elif not root["finished"]:
                         job.missed.add(root["id"])
+            if a.do == "refresh":
+                if len(a.what) != 1:
+                    raise work.Refused("Name the one folder to list again.")
+                scan.scan(job, refresh.begin(job, a.what[0], a.flat))
             if a.do == "covered":
                 covered.say(job.db, a.what, a.computer, a.state)
                 say(covered.text(covered.coverage(job.db)))
@@ -447,6 +468,13 @@ def main(argv=None):
                     raise work.Refused("Name the file that `pack` made on the other computer. --computer renames one at a time.")
                 for path in a.what:
                     say("Joined %s: %s files." % (lambda name, count: (name, format(count, ",")))(*several.join(job, path, a.computer)))
+            if a.do == "cloud":
+                count, token, name, instead = cloud.take(job, a.what, a.computer, a.part)
+                if token:
+                    say("%s files of %s so far. There is more. Ask the connector for the same list again with this pageToken, then run `cloud` on that answer:\n%s%s" % (
+                        format(count, ","), name, token, "\nOr add this to the first query, without a pageToken. It overlaps a little, which does no harm:\n%s" % instead if instead else ""))
+                    return 0
+                say("Took in %s: %s files, by names, sizes and dates only.%s" % (name, format(count, ","), " This is a part of it." if a.part else ""))
             if a.do == "answer":
                 say("Saved answers for %d folders." % questions.add_answers(job.db, lines, a.by))
             if a.do == "known":
@@ -458,15 +486,15 @@ def main(argv=None):
                 path = a.what[0] if a.what else marks.find(job.db)
                 saved, back = marks.save(job.db, sys.stdin.read() if path == "-" else Path(path).read_text("utf-8"))
                 say("Took in %d marks from %s%s." % (saved, "the input" if path == "-" else path, ", and took back %d" % back if back else ""))
-            if a.do in ("run", "sort", "answer", "marks", "join"):
+            if a.do in ("run", "refresh", "sort", "answer", "marks", "join", "cloud"):
                 sorter.sort_files(job, a.me)
-            if a.do in ("run", "look") and not a.names_only:
+            if a.do in ("run", "refresh", "look") and not a.names_only:
                 read.look(job)
-            if a.do == "run":
+            if a.do in ("run", "refresh"):
                 sorter.sort_files(job)
-            if a.do in ("run", "copies", "join"):
+            if a.do in ("run", "refresh", "copies", "join", "cloud"):
                 read.find_copies(job, a.names_only)
-            if a.do in ("run", "join"):
+            if a.do in ("run", "refresh", "join", "cloud"):
                 sorter.sort_files(job)
             if job.missed:
                 raise work.Stopped("Everything else is done, but this is not reachable: %s. Connect the drive." % ", ".join(r["path"] for r in scan.own_roots(job.db) if r["id"] in job.missed))

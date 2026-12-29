@@ -8,6 +8,10 @@ run the commands yourself, and talk about their files, not about the program.
 
 - organize-me never moves, renames, changes or deletes a person's files, and writes nothing in the folders it lists.
 - What you read goes to Claude: names and folders, the first pages of some files, and small versions of some pictures. A scan without text goes as a picture of its first page. Say so before you read any, and keep closed what they want closed.
+- `selection` opens no file, but prints names, folders and signs of files for you to judge, 150 at a time, with the type of a file that you read before. That goes to Claude too. It is only a suggestion: what the person chose stays.
+- A Google Drive is listed only when the person wants it, with Claude's Google Drive connector. Its names, folders, sizes and dates then go to Claude. Set `excludeContentSnippets` to true in every call, because the connector
+  otherwise returns pieces of what is in the files, and never use its tools that create, change, share or trash.
+- A zip is one file. Go by its name, its folder and the list of names in it, and never unpack it or open what is inside.
 - Records about other people, such as patients, pupils or clients, stay closed until the person decides. Ask about such folders before you read any file. The program misses some.
 - Before you read the text of files, look over the names of their folders. Those that suggest other people's or an employer's work stay back until the person decides. If your safety filter refuses a packet, don't send it again: docs/steps.md says what to do.
 - If a small model on another of their computers writes descriptions, names and first pages of files travel there. Say so before that too, and have the copies deleted when the answers are back.

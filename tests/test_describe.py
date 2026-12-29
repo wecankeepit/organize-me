@@ -138,6 +138,7 @@ class Series(unittest.TestCase):
             got = describe.series(files, software, {2: folder})
             return {k: describe.in_series(k, 1, 7, kind, {}, {}, folder, name % 3) for k in got}
         self.assertEqual(found("music/Songs from the mill"), {"2 #track #.mp#": {"title": "Songs from the mill 03", "description": "Recording, one of 7 like it in the folder Songs from the mill."}})
+        self.assertEqual(found("Songs from the mill", "%02d track %%02d.mp3" % 4), {}, "two numbers that differ")
         self.assertEqual(len(found("Plans of the boathouse", "scan%04d.tif".replace("04", "03"), "photo")), 1)
         for folder in ("Music", "Downloads", "assets", "disc 2", "x/2009-07-05", "%2Fusers%2Fmill"):
             self.assertEqual(found(folder), {}, folder)
@@ -145,6 +146,16 @@ class Series(unittest.TestCase):
         self.assertEqual(found("Songs from the mill", software={2}), {}, "a program's own files")
         self.assertEqual(found("Kiln readings", "%d.dat", "data"), {}, "data keep their names")
         self.assertEqual(found("Trip to Skye", "IMG_%03d.jpg", "photo"), {}, "a camera's photos go by their day")
+
+    def test_numbers_twice_and_dates_of_drawings(self):
+        titles = lambda folder, names, kind: [describe.in_series(k, 1, 6, kind, {}, {}, folder, names[2])["title"] for k in describe.series(  # noqa: E731
+            [(n, 2, name, name.rpartition(".")[2], kind, DAY, "", False) for n, name in enumerate(names)], (), {2: folder})]
+        self.assertEqual(titles("Songs from the mill", ["%02d Track %d.mp3" % (n, n) for n in range(1, 7)], "audio"), ["Songs from the mill 03"])
+        self.assertEqual(titles("Songs from the mill", ["1-%02d Track %d.mp3" % (n, n) for n in range(1, 7)], "audio"), [], "of the first of several discs")
+        self.assertEqual(titles("Plans of the boathouse", ["2011-05-%02d.xopp" % n for n in range(1, 7)], "other"), ["Plans of the boathouse 2011-05-03"])
+        self.assertEqual(titles("Plans of the boathouse", ["Note 5-%d-2011 (2).jnt" % n for n in range(1, 7)], "other"), ["Plans of the boathouse 5-3-2011 (2)"])
+        self.assertEqual(titles("Plans of the boathouse", ["2011-05-%02d.dat" % n for n in range(1, 7)], "data"), [])
+        self.assertEqual(titles("Drawings", ["2011-05-%02d.xopp" % n for n in range(1, 7)], "other"), [], "that says no more than the kind")
 
     def test_begins_means_the_beginning(self):
         said = lambda text: describe.by_code("notes of the pond.txt", "document", "txt", {}, text)[0]["description"]  # noqa: E731
@@ -509,9 +520,17 @@ class Pass(unittest.TestCase):
         db = sqlite3.connect(self.work / "files.readings.sqlite")
         with contextlib.closing(db):
             db.execute("UPDATE readings SET facts = ? WHERE file_id = ?", (json.dumps({"title": "Call", "description": "Dial in with PIN 4471."}), ids[0]))
+            db.execute("UPDATE outlines SET marks = ? WHERE file_id = ?", (json.dumps({"holds": 2, "endings": "xml 2", "title": "Kiln diary", "author": "Nell Harrow"}), ids[1]))
             db.commit()
         self.do("describe", "--again")
         self.assertNotIn("4471", json.dumps(list(sqlite3.connect(self.work / "files.readings.sqlite").execute("SELECT facts FROM readings"))))
+        kept = sqlite3.connect(self.work / "files.readings.sqlite").execute("SELECT marks FROM outlines WHERE file_id = ?", (ids[1],)).fetchone()[0]
+        self.assertEqual(json.loads(kept), {"holds": 2, "endings": "xml 2"}, "older versions kept what a file inside a zip said")
+        db = sqlite3.connect(self.work / "files.readings.sqlite")
+        with contextlib.closing(db):         # `share` made this from the name of a file
+            db.execute("INSERT OR REPLACE INTO known VALUES (?, ?)", (ids[2], json.dumps({"title": ["Door code 4471", 0.5, "series"]})))
+            db.commit()
+        self.assertNotIn("kept entries", self.do("describe", "--again"), "it would come back each time, and count each time")
 
     def test_two_packets_in_a_row(self):
         def packet(count):

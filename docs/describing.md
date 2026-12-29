@@ -59,7 +59,7 @@ are not enough. A first line that is only a name is left out.
 - only its folder gives the day, and the file's own date is another one. A folder's day is often the first of a trip.
 
 **Numbered files** get their own name with its number as the title, and how many like them lie in the folder as the description. They keep their own names alone if a date or time stands in them, inside a software project, wherever their own name has no telling word, and where two series in one folder would get the same name.
-Recordings, films, pictures and drawings that have nothing but a number, such as the tracks of an album or a set of scans, get the name of their folder with their number. That needs a folder whose name tells something, and in which nearly all files of that kind are like that.
+Recordings, films, pictures and drawings that have nothing but a number, such as the tracks of an album or a set of scans, get the name of their folder with their number. The number may stand there twice, as in "07 Track 07", and drawings and handwritten notes may have a date in its place. That needs a folder whose name tells something, and in which nearly all files of that kind are like that.
 
 **The day a photo was taken** stands inside it, and `taken` reads it: code opens the first 200 KB of each photo once. Run it before the first step below. That day wins over the file's date, the folder's, and the day in a name such as "20120304 007.jpg",
 which is that of an import. Without a day inside, such a name gives only the month. The camera's day is not used if

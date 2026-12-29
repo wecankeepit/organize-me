@@ -31,6 +31,8 @@ CLAUDE = {"claude", "claude code", "claude-code", "anthropicclaude", "anthropic"
 PLUGGED_KINDS = drives.LOCAL | {"vfat", "msdos", "exfat", "ntfs", "ntfs3", "fuseblk", "hfsplus", "apfs"}
 HIDDEN = 0x2 | 0x4                      # Windows: hidden, system
 WAIT = 1800                             # seconds without a click before it ends by itself
+WISHES = "also on the maps.json"          # cloud drives that the person wants, which no folder can stand for
+CLOUD_DRIVES = ("Google Drive",)
 START = "When someone says \"organize my files\""
 README = """This folder lets the Claude app reach the folders that you chose, without linking each one.
 
@@ -189,7 +191,16 @@ def named(target):
     return whole, found
 
 
-def save(target, chosen, agreed=False, program=PROGRAM):
+def wishes(target):
+    """The cloud drives that the person ticked on the page. It is a wish and gives no access: they connect the drive in Claude themselves."""
+    try:
+        found = json.loads((Path(target) / WISHES).read_text("utf-8"))["cloud drives"]
+        return [d for d in CLOUD_DRIVES if d in found]
+    except (OSError, ValueError, KeyError, TypeError):
+        return []
+
+
+def save(target, chosen, agreed=False, program=PROGRAM, drives=()):
     """Writes the settings file, a note and the way to organize-me. Everything else in a settings file that is there stays."""
     whole, before = named(target)
     # organize-me has to be within reach too, because its program is in its own folder.
@@ -199,9 +210,14 @@ def save(target, chosen, agreed=False, program=PROGRAM):
     whole.setdefault("permissions", {})["additionalDirectories"] = folders
     python = "organize_me\\with-python.cmd" if os.name == "nt" else "python3"
     steps = START + ", work from this folder and follow its docs/steps.md:\n\n%s\n\nThe folders to list are the ones that `run --linked` finds: %s -m organize_me run --linked \"%s\"\nDon't change .claude/settings.json here: choosing folders is the person's step.\n"
+    wanted = [d for d in CLOUD_DRIVES if d in drives]
+    if wanted:
+        steps += "They also want %s on the maps. The section \"Google Drive\" in docs/steps.md says how; offer it, and don't ask again whether they want it.\n" % " and ".join(wanted)
     for path, text, ours in ((Path(target) / "READ ME.txt", README, README[:40]), (Path(target) / "CLAUDE.md", steps % (program, python, target), START)):
         if not path.exists() or path.read_text("utf-8", "replace").startswith(ours):    # a file that somebody else wrote stays
             _write(path, text)
+    if wanted or (Path(target) / WISHES).exists():
+        _write(Path(target) / WISHES, json.dumps({"cloud drives": wanted}, indent=2) + "\n")
     _write(settings_path(target), json.dumps(whole, ensure_ascii=False, indent=2) + "\n")
     return folders
 
@@ -273,7 +289,7 @@ class Chooser:
                     return self.answer(404, "{}")
                 try:
                     said = json.loads(self.rfile.read(length))
-                    self.answer(200, json.dumps({"saved": chooser.save(said["folders"], said.get("agreed") is True)}))
+                    self.answer(200, json.dumps({"saved": chooser.save(said["folders"], said.get("agreed") is True, said.get("drives") or ())}))
                     chooser.ended.set()
                 except (OSError, ValueError, KeyError, TypeError) as error:
                     self.answer(400, json.dumps({"problem": str(error)}))
@@ -281,16 +297,17 @@ class Chooser:
         self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self.address = "http://127.0.0.1:%d/%s/" % (self.server.server_port, self.key)
 
-    def save(self, asked, agreed):
+    def save(self, asked, agreed, drives=()):
         may = {r["path"] for r in self.rows if not r["why"]} | set(self.before)
         if not all(p in may for p in asked):
             raise ValueError("The list has a folder that organize-me doesn't name.")
-        return save(self.target, [p for p in asked if p != self.program], agreed, self.program)
+        return save(self.target, [p for p in asked if p != self.program], agreed, self.program, drives)
 
     def page(self):
         known = {r["path"] for r in self.rows}
         others = [p for p in self.before if p not in known and p != self.program]
-        data = {"rows": self.rows, "before": self.before, "others": others, "exists": settings_path(self.target).exists(), "target": self.target, "program": self.program, "trouble": self.trouble}
+        data = {"rows": self.rows, "before": self.before, "others": others, "exists": settings_path(self.target).exists(), "target": self.target, "program": self.program, "trouble": self.trouble,
+                "drives": [{"name": n, "on": n in wishes(self.target)} for n in CLOUD_DRIVES]}
         page = Path(__file__).with_name("choose.html").read_text("utf-8")
         return page.replace("{{data}}", json.dumps(data).replace("<", "\\u003c"))
 

@@ -100,7 +100,7 @@ def survey(labelled, folders=220, phrases=160, samples=70, seed=1):
     out = ["# Survey of these files", ""]
     out.append("Made from names, folders, sizes and dates. No file was opened. Everything below is about the files that are the person's or not sure.")
     out += ["", "## How much there is", ""]
-    out += [f"- {name}: {t}" for name, t in zip(("Yours", "Not sure", "Available elsewhere (left out below)", "Collected by you"), whose) if t.files]
+    out += [f"- {name}: {t}" for name, t in zip(("Yours", "Not sure", "Generally downloadable (left out below)", "Collected by you"), whose) if t.files]
     out += ["", "## Kinds", ""]
     out += [f"- {k}: {_count(t.files, 'file')}, {human(t.size)}" for k, t in sorted(by_kind.items(), key=lambda x: -x[1].files)]
     out += ["", "## Years", ""]

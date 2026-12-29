@@ -7,12 +7,14 @@ import os
 import re
 import stat
 
-from . import closed, flat, inventory, keys, projects
+from . import closed, cloud, flat, inventory, keys, projects
 from .scan import cloud_only, disk_path, is_link, need_drive, unplugged
 
 PIECE = 64 * 1024
 SMALL = 4096          # below this, equal sizes mean little, so the folder's name must match as well
 WORTH_OPENING = 16384
+OF_PEOPLE = {"photo", "video", "audio", "document", "sheet", "slides", "design", "ebook", "archive"}
+SAME_SIZE = {"bmp", "wav", "aif", "aiff", "raw", "tif", "tiff", "dv", "ppm", "npy", "iso", "img"}       # their size follows from their length, not from what is in them
 HOST = re.compile(rb"https?://([A-Za-z0-9.-]+)")
 GIT_URL = re.compile(r"^\s*url\s*=\s*(\S+)", re.M)
 
@@ -33,7 +35,7 @@ def check_file(path, size):
     """Refuse what must not be opened: links, devices, files that are only in the cloud, files that have changed, and all that stays closed."""
     closed.check(path)
     info = os.lstat(path)
-    if is_link(info) or not stat.S_ISREG(info.st_mode) or cloud_only(info):
+    if is_link(info) or not stat.S_ISREG(info.st_mode) or cloud_only(info) or cloud.is_pointer(path) or cloud.hides_state(os.path.dirname(path)):
         raise ValueError("Not a file that can be opened here")
     if info.st_size != size:
         raise ValueError("Changed since it was listed")
@@ -63,7 +65,7 @@ def _groups(db):
     """Files of the same size, one size at a time. Never yields a size that only one file has."""
     group = []
     for row in db.execute(
-            "SELECT f.id, f.size, f.name, f.ext, f.modified, f.hard_link, f.cloud, f.dir_id, COALESCE(f.secret, d.secret) AS secret, "
+            "SELECT f.id, f.size, f.name, f.ext, f.kind, f.modified, f.hard_link, f.cloud, f.dir_id, d.root_id, COALESCE(f.secret, d.secret) AS secret, "
             "CASE WHEN f.size < %d THEN d.name ELSE '' END AS folder, COALESCE(s.answer, 'unsure') AS answer "
             "FROM files f JOIN dirs d ON d.id = f.dir_id LEFT JOIN sorted s ON s.file_id = f.id "
             "WHERE f.size > 0 AND f.sidecar = 0 AND f.kind NOT IN ('link', 'special') ORDER BY f.size" % SMALL):
@@ -87,6 +89,26 @@ def _same_name(group):
             clusters.append([row])
         last = (key, row["modified"])
     return clusters
+
+
+def _likely(group, named, drives):
+    """
+    The files in a cloud drive that are copies by name and size alone. Such a drive often keeps the day of the upload, and nothing there can be opened to compare.
+    It holds only for what people make, and only where one single file here fits. Sizes that programs fill up to whole blocks, as old Word files have, say too little.
+    """
+    size = group[0]["size"]
+    if not drives or size < WORTH_OPENING or size % 512 == 0 or not any(r["root_id"] in drives for r in group):
+        return set()
+    by_name = {}
+    for cluster in named:
+        if cluster[0]["kind"] in OF_PEOPLE and cluster[0]["ext"] not in SAME_SIZE:
+            by_name.setdefault(cluster[0]["name"].lower(), []).append(cluster)
+    out = set()
+    for clusters in by_name.values():
+        here = [c for c in clusters if any(r["root_id"] not in drives for r in c)]
+        if len(clusters) > 1 and len(here) == 1:
+            out |= {r["id"] for c in clusters for r in c}
+    return out
 
 
 def _twins(db):
@@ -214,6 +236,7 @@ def _save_groups(job):
     """Write all groups in one step, so a reader sees the old ones or the new ones."""
     db = job.db
     rows, twin = [], _twins(db)
+    drives = {r[0] for r in db.execute("SELECT root_id FROM joined WHERE source LIKE ?", (cloud.SOURCE + "%",))}
     for group in _groups(db):
         job.check()
         found, ids = {}, [r["id"] for r in group]
@@ -232,6 +255,7 @@ def _save_groups(job):
 
         first_with, times = {}, {}
         named = _same_name(group)
+        likely = _likely(group, named, drives)
         for number, cluster in enumerate(named):
             for r in cluster:
                 keys = [("name", number)]
@@ -241,6 +265,8 @@ def _save_groups(job):
                     keys.append(("order", twin[r["id"]]))
                 if r["hard_link"]:
                     keys.append(("link", r["hard_link"]))
+                if r["id"] in likely:
+                    keys.append(("likely", r["name"].lower()))
                 for key in keys:
                     times[key] = times.get(key, 0) + 1
                     one, two = top(first_with.setdefault(key, r["id"])), top(r["id"])
@@ -252,7 +278,8 @@ def _save_groups(job):
         for r in group:
             if sizes[top(r["id"])] < 2:
                 continue
-            evidence = "order" if r["id"] in twin and times[("name", name_of[r["id"]])] < 2 else "name"
+            alone = times[("name", name_of[r["id"]])] < 2
+            evidence = "order" if r["id"] in twin and alone else "likely" if r["id"] in likely and alone else "name"
             if r["id"] in found and times[("hash", found[r["id"]][0])] > 1:
                 evidence = "whole" if found[r["id"]][1] else "parts"
             elif r["hard_link"] and times[("link", r["hard_link"])] > 1:

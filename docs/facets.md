@@ -9,7 +9,7 @@ holds names, folders, sizes and dates, so say to the person that those go to Cla
 ## The steps
 
 1. **Survey.** `python3 -m organize_me survey --work WORK`, then read `WORK/survey.md`. It has the folders, the words
-   that names repeat, the years and a sample. It leaves out what is available elsewhere and the names of secret files.
+   that names repeat, the years and a sample. It leaves out what is generally downloadable and the names of secret files.
 2. **Propose facets.** Write `WORK/facets.json`: three to six questions about this person's files, and the values that answer
    them. Good ones come from their life, not from a list: people, places they lived, jobs, projects, events, parts of life.
    A facet is worth having when it sorts most files, or when a person would care about it even though it sorts few.
@@ -62,6 +62,10 @@ A file matches when one of `words`, `folders` and `names` fits and every other k
 closest to the file wins, then a folder rule, then the longer phrase, then the one written first. A value with only `kinds` or
 dates is the last resort, which suits "where we lived then".
 
+Three more appear when they find something: `role` (Final version, Latest version, Working version, Only in a backup, In an archive), `work` (the versions of one piece of work) and `kept` (the places that have a copy). A map's `path` may
+name them. They come from names, folders, dates and places (`versions.py`), and up to three maps show them by themselves unless one of yours does. Look at **Finished and in progress** before the person does. Between the role and the work it groups by one of your facets when that sorts at least 60% of those files into 4 to 40 values, else by year. A group with more than 40 works is divided again, by the next best facet and then by year. Files without other versions are left out there; **Only in a backup or an archive** shows those that are kept nowhere else. To correct a role, add a
+facet with the id `role` and give its values rules: they win, and what the program found fills the rest.
+
 Four facets are always there: `when` (year, then month), `kind` (then file type), `whose`, and `where` (the folders as they are today).
 The date is the earlier of the modified date and a date in the file's or folder's name, because copying often resets the first. A folder's month counts, but its day only when the files agree with it.
 
@@ -71,12 +75,15 @@ its label from another. Copies whose folders name two different values each keep
 the file is then in both boxes. The totals still count it once, and the page says how many files that is. A copy that a `not` kept away from a value stays without it.
 
 In a map, `path` is the order of grouping, and `person:2` means two levels. `size` is `size` (bytes), `files`, or `keep`: how
-many files are probably only the person's. For `keep`, a file sorted as theirs counts one, an unsure one half, one that is available
-elsewhere nothing, and copies share one count. It is a judgement, mostly from names and folders, not a check: copies on other drives, in the cloud
+many files are probably only the person's. For `keep`, a file sorted as theirs counts one, an unsure one half, one that is generally
+downloadable nothing, and copies share one count. It is a judgement, mostly from names and folders, not a check: copies on other drives, in the cloud
 or with other people are not looked for. So a map's `says` must not claim that nobody else has the files, or that they can't be replaced. Write "probably only yours", and that copies outside the listed folders aren't checked.
 
 The page counts copies once unless the person unticks that: it shows the copy that is most theirs,
-outside backup folders, with the earliest date. Maps of today's folders always show every copy. The page adds "Where they are now" by itself, and the person can build any other map there.
+outside backup folders, with the earliest date. Maps of today's folders always show every copy. The person can build any other map there.
+
+The page always begins with two maps of its own, so don't write them: "Where they are now", and "Originals, backup and curated selection". The second shows only files that aren't generally downloadable: the originals, a copy of each on another drive,
+and a small selection. Copies that don't exist are gray and dashed. On every map the generally downloadable files are one block that never takes more than a fifth of the room, and one switch hides it everywhere. In "Where they are now" they stay in their folders, in gray.
 
 ## Try it on invented files
 
@@ -92,5 +99,5 @@ for 95%, against the true answers. It sorts 76% of the files that are about some
 ## How it is built
 
 `organize_me/facets/` has the survey, the rules and the labels. `organize_me/maps/engine.js` groups files and lays out boxes,
-`page.js` is the page, and `build.py` puts them and the labels into one file. `python3 -m unittest discover -s tests` runs all
+`page.js` is the page, `keeping.js` draws the map of originals, backup and selection, whose content comes from `keeping.py`, `disks.py` and `chosen.py`, and `build.py` puts them and the labels into one file. `python3 -m unittest discover -s tests` runs all
 tests; the ones for `engine.js` need Node, which nobody needs to use the map.

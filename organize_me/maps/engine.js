@@ -234,9 +234,24 @@ const Engine = (() => {
       const start = f.depth[sharedValue(f, keep)];
       const last = Math.min(f.max, start + step.d);
       const top = Math.min(start + 1, last);
-      for (let d = top; d <= last; d++) levels.push({ f, d, first: d === top, last: d === last });
+      for (let d = top; d <= last; d++) levels.push({ f, d, first: d === top, last: d === last, over: step.over });
     }
     return levels;
+  }
+
+  /** For each group, whether its files have more than `over` values of this facet. */
+  function largeGroups(f, cur, count, over) {
+    const k = f.names.length;
+    const seen = new Set();
+    const values = new Uint32Array(count);
+    for (let i = 0; i < cur.length; i++) {
+      if (cur[i] < 0 || !f.code[i]) continue;
+      const cell = cur[i] * k + f.code[i];
+      if (seen.has(cell)) continue;
+      seen.add(cell);
+      values[cur[i]]++;
+    }
+    return values.map((n) => (n > over ? 1 : 0));
   }
 
   /** A group with both files of its own and groups inside keeps its own files as one more group. */
@@ -261,6 +276,8 @@ const Engine = (() => {
    * files share. Returns the root group. Each group has its files, bytes, value under the measure,
    * first and last day, and `kids`, largest first.
    *
+   * A step with `over` divides only the groups that would hold more than so many values of the last facet.
+   *
    * When copies count once, a file whose copies are in two boxes is one file of the group around
    * them. Its area is in both boxes, so `value` counts it twice there, but `files` and `bytes` don't.
    */
@@ -269,7 +286,8 @@ const Engine = (() => {
     const cur = new Int32Array(n);
     if (keep) for (let i = 0; i < n; i++) if (!keep[i]) cur[i] = -1;
     const nodes = [{ id: 0, parent: -1, f: null, d: 0, v: NONE }];
-    for (const { f, d, first, last } of levelsOf(data, path, keep)) {
+    for (const { f, d, first, last, over } of levelsOf(data, path, keep)) {
+      const large = over && first ? largeGroups(data.facet[path[path.length - 1].f], cur, nodes.length, over) : null;
       const map = atDepth(f, d);
       const above = first ? null : atDepth(f, d - 1);
       const k = f.names.length;
@@ -280,6 +298,7 @@ const Engine = (() => {
       for (let i = 0; i < n; i++) {
         const at = cur[i];
         if (at < 0 || nodes[at].collected) continue; // a collection stays one box
+        if (over && (first ? !large[at] : nodes[at].f !== f.id)) continue;
         const v = map[code[i]];
         // The value ends above this depth, so the file stays in the group it is in.
         if (above && above[code[i]] === v) continue;

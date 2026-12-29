@@ -117,6 +117,28 @@ class Choose(unittest.TestCase):
                 made.save([str(self.home / "Projects")], True)
             self.assertEqual(path.read_text(), broken)
 
+    def test_a_cloud_drive_is_a_wish_until_its_list_is_here(self):
+        made = self.chooser()
+        self.assertIn('"drives": [{"name": "Google Drive", "on": false}]', made.page())
+        made.save([str(self.home / "Pictures")], False, ["Google Drive", "/etc"])
+        self.assertEqual(choose.wishes(self.target), ["Google Drive"])
+        self.assertIn("Google Drive", (self.target / "CLAUDE.md").read_text("utf-8"))
+        self.assertIn('"on": true', self.chooser().page())
+        work = self.base / "work"
+        with mock.patch.object(choose.Path, "home", lambda: self.home):
+            code, out = quietly("run", "--linked", self.target, "--work", work, "--pause", "none")
+            self.assertEqual(code, 0, out)
+            self.assertIn("also wants Google Drive", out)
+            self.assertIn("Not covered yet: Google Drive", quietly("covered", "--work", work)[1])
+            page = self.base / "page.json"
+            page.write_text(json.dumps({"files": [{"id": "1", "title": "a.pdf", "mimeType": "application/pdf", "parentId": "0A"}]}))
+            self.assertEqual(quietly("cloud", page, "--work", work)[0], 0)
+            self.assertNotIn("Not covered yet", quietly("covered", "--work", work)[1])
+            self.assertNotIn("also wants", quietly("run", "--linked", self.target, "--work", work)[1])
+        self.chooser().save([str(self.home / "Pictures")], True)
+        self.assertEqual(choose.wishes(self.target), [])
+        self.assertNotIn("Google Drive", (self.target / "CLAUDE.md").read_text("utf-8"))
+
     def test_the_page_answers_nobody_else(self):
         made = self.chooser()
         done = threading.Thread(target=made.run, args=(lambda address: None,), daemon=True)

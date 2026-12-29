@@ -30,7 +30,7 @@ CREATE TABLE IF NOT EXISTS dirs (
   raw_path BLOB,                  -- only when the path is not valid Unicode
   depth INTEGER NOT NULL,
   modified REAL,
-  state TEXT NOT NULL,            -- pending, done, skipped, failed
+  state TEXT NOT NULL,            -- pending, done, skipped, failed; and while folders are listed again: again, gone
   why TEXT,                       -- for skipped and failed
   secret TEXT,                    -- why nothing in here may be opened
   bundle_id INTEGER,              -- the outermost folder around this one that people see as one item
@@ -55,6 +55,9 @@ CREATE TABLE IF NOT EXISTS files (
   hard_link TEXT,                 -- same text on two rows: one file under two names
   UNIQUE (dir_id, name)
 );
+
+-- While folders are listed again: files that are gone or changed since. Empty at the end; refresh.py explains it.
+CREATE TABLE IF NOT EXISTS relisted (file_id INTEGER PRIMARY KEY, what TEXT NOT NULL);
 
 CREATE TABLE IF NOT EXISTS reasons (id INTEGER PRIMARY KEY, rule TEXT NOT NULL, text TEXT NOT NULL, UNIQUE (rule, text));
 
@@ -133,6 +136,19 @@ CREATE TABLE IF NOT EXISTS brought (file_id INTEGER PRIMARY KEY REFERENCES files
 CREATE TABLE IF NOT EXISTS shut (path TEXT PRIMARY KEY) WITHOUT ROWID;
 
 -- What the person said about places that aren't linked; covered.py explains it.
+CREATE TABLE IF NOT EXISTS disks (root_id INTEGER PRIMARY KEY REFERENCES roots(id), disk TEXT NOT NULL);     -- what the disk under it says of itself; see disks.py
+
+-- Files that Claude or the person put into the curated selection, or took out of it.
+CREATE TABLE IF NOT EXISTS picks (
+  root_id INTEGER NOT NULL,
+  folder TEXT NOT NULL,
+  name TEXT NOT NULL,
+  answer TEXT NOT NULL,           -- in, out
+  who TEXT NOT NULL,              -- claude or person
+  reason TEXT NOT NULL,
+  PRIMARY KEY (root_id, folder, name)
+) WITHOUT ROWID;
+
 CREATE TABLE IF NOT EXISTS places (
   computer TEXT NOT NULL,
   place TEXT NOT NULL,            -- in the person's words, or a folder

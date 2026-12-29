@@ -539,6 +539,16 @@ class Contents(unittest.TestCase):
         self.assertLess(len(text.splitlines()), 41)
         self.assertIn("photo9", text)
         data = io.BytesIO()
+        with zipfile.ZipFile(data, "w") as z:
+            z.writestr("docProps/core.xml", "<dc:title>Kiln diary</dc:title><dc:creator>Nell Harrow</dc:creator>")
+            z.writestr("word/document.xml", "<w:p>The kiln is mended.</w:p>")
+        opened, first = [], zipfile.ZipFile.open
+        with mock.patch.object(zipfile.ZipFile, "open", lambda z, name, *a, **k: opened.append(name) or first(z, name, *a, **k)):
+            for name in ("a.zip", "a", "a.jar", "a.ZIP"):
+                self.assertEqual(self.look(name, data.getvalue()), ({"holds": 2, "endings": "xml 2"}, "docProps/core.xml\nword/document.xml"), name)
+            self.assertEqual(opened, [], "no file inside a zip is opened")
+            self.assertEqual(self.look("a.docx", data.getvalue())[0]["title"], "Kiln diary", "a document is no such zip")
+        data = io.BytesIO()
         with tarfile.open(fileobj=data, mode="w:gz") as t:
             for n in names:
                 t.addfile(tarfile.TarInfo(n))

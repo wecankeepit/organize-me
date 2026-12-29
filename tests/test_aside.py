@@ -90,6 +90,10 @@ class Desks(unittest.TestCase):
         folders = {(desk, folder) for desk, folder, _ in shown}
         wrong = {(desk, path.rpartition("/")[0]) for (desk, path), r in self.rows().items() if self.truth[desk, path] == "mine" and r["answer"] == "theirs"}
         self.assertGreater(len(wrong), 3)
+        # What was little more than a guess isn't set aside at all, but stays with the family's own files as "not sure".
+        away = {(where.path(c)[0], "/".join(where.path(c)[1:])) for c, w in zip(found.codes["where"], found.whose) if w == 2}
+        self.assertGreater(len(wrong - away), 1)
+        wrong &= away
         # Nothing outside these photos says that they are the family's. Looking into a few files does: see test_known.py.
         self.assertEqual(wrong - folders, {("NELL STUDIO", "Users/family/Pictures/From the web/for the wall")})
         self.assertLessEqual(sum("Boat plans" in folder for _, folder, _ in shown), 3)

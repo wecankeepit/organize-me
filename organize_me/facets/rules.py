@@ -14,7 +14,7 @@ import unicodedata
 from .words import KIND_NAMES, day_number, has_no_spaces, plain, words, readings
 
 BUILT_IN = ("when", "kind", "where", "whose", "day")
-FROM_CONTENTS = {"project", "person", "place", "event", "type"}      # a map may name these before anything has been read
+FROM_CONTENTS = {"project", "person", "place", "event", "type", "role", "work", "kept"}      # a map may name these before anything has been read, or versions were found
 SIZES = ("size", "files", "keep")
 _ID = re.compile(r"[a-z][a-z0-9-]*$")
 _VALUE_KEYS = {"name", "words", "folders", "names", "kinds", "from", "to", "not", "note"}

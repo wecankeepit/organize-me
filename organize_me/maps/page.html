@@ -15,13 +15,14 @@
   <div class="who">
     <h1 id="title"></h1>
     <p id="count" role="status">Opening the map…</p>
+    <button id="find-work" hidden></button>
     <button id="check" hidden></button>
     <button id="covers" hidden>Which folders these maps cover, and which not yet</button>
   </div>
   <div class="tools" id="tools">
     <input id="find" type="search" placeholder="Find files or folders" aria-label="Find files or folders" autocomplete="off" spellcheck="false">
     <label class="check"><input id="once" type="checkbox" checked> Count copies once</label>
-    <label class="check"><input id="theirs" type="checkbox"> Include files available elsewhere</label>
+    <label class="check"><input id="theirs" type="checkbox" checked> Show generally downloadable files</label>
   </div>
 </header>
 
@@ -33,20 +34,37 @@
 
 <main id="covered" hidden></main>
 
+<main id="works" hidden></main>
+
+<main id="keeping" hidden>
+  <nav class="maps" aria-label="Maps"></nav>
+  <p class="says"></p>
+  <div class="bar">
+    <nav class="crumbs" aria-label="Where you are in the map"></nav>
+    <div class="legend" aria-hidden="true"></div>
+    <div class="choice" role="group" aria-label="What a box's size means"></div>
+  </div>
+  <div class="saving" role="status" hidden></div>
+  <div class="split">
+    <div class="sections"></div>
+    <aside class="panel" aria-live="polite"></aside>
+  </div>
+</main>
+
 <main id="explore" hidden>
-  <nav id="maps" aria-label="Maps"></nav>
+  <nav id="maps" class="maps" aria-label="Maps"></nav>
   <div class="path">
     <div id="path" class="row" role="group" aria-label="How the files are grouped, outermost first"></div>
     <div id="palette" class="row" role="group" aria-label="Other ways to group"></div>
   </div>
   <div class="bar">
-    <nav id="crumbs" aria-label="Where you are in the map"></nav>
+    <nav id="crumbs" class="crumbs" aria-label="Where you are in the map"></nav>
     <div id="naming" class="choice" role="group" aria-label="Which names are shown"></div>
     <div id="sizes" class="choice" role="group" aria-label="What a box's size means"></div>
   </div>
   <div class="split">
     <div id="map" role="group" aria-label="The map"></div>
-    <aside id="panel" aria-live="polite"></aside>
+    <aside id="panel" class="panel" aria-live="polite"></aside>
   </div>
 </main>
 <div id="tip" hidden></div>
@@ -54,6 +72,8 @@
 {{blocks}}<script>
 {{engine}}
 {{aside}}
+{{works}}
+{{keeping}}
 {{page}}
 </script>
 </body>

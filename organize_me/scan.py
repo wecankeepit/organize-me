@@ -10,7 +10,7 @@ import stat
 import time
 import unicodedata
 
-from . import clock, closed, drives, inventory, naming
+from . import clock, closed, cloud, disks, drives, inventory, naming, refresh
 from .work import Refused, Stopped
 
 DATALESS = 0x40000000                         # macOS: the contents are only in the cloud
@@ -123,7 +123,13 @@ def still_there(db, root):
     known += [disk_path(root["path"], "", None, r[0], r[1]) for r in db.execute(
         "SELECT f.name, f.raw_name FROM files f JOIN dirs d ON d.id = f.dir_id "
         "WHERE d.root_id = ? AND d.depth = 0 LIMIT 3", (root["id"],))]
-    return not known or any(os.path.lexists(p) for p in known)
+    if not known or any(os.path.lexists(p) for p in known):
+        return True
+    names = {r[0] for r in db.execute("SELECT name FROM dirs WHERE root_id = ? AND depth = 1 UNION ALL SELECT f.name FROM files f JOIN dirs d ON d.id = f.dir_id WHERE d.root_id = ? AND d.depth = 0", (root["id"],) * 2)}
+    try:
+        return any(inventory.text_of(n)[0] in names for n in os.listdir(root["path"]))        # these three may have been deleted
+    except OSError:
+        return False
 
 
 def need_drive(db, root):
@@ -194,18 +200,22 @@ def scan(job, root, retry=False, list_folder=os.scandir):
     need_drive(db, root)
     places = drives.Places(root["path"])
     places.work, places.cloud = drives.plain(job.work), job.settings["cloud_names"] == "yes"
+    places.hidden = cloud.hides_state(root["path"])
     for other in own_roots(db):
         if other["id"] != root["id"] and way_down(root["path"], other["path"]):
             places.own.setdefault(fold(os.path.basename(os.path.realpath(other["path"]))), []).append(other["path"])
     count = db.execute("SELECT COUNT(*) FROM files f JOIN dirs d ON d.id = f.dir_id WHERE d.root_id = ?", (root["id"],)).fetchone()[0]
+    count = refresh.go_on(job, root, places, count, list_folder)
     while True:
         # The newest folder first keeps the drive in one area and the waiting list short.
         folder = db.execute("SELECT * FROM dirs WHERE root_id = ? AND state = 'pending' ORDER BY id DESC LIMIT 1", (root["id"],)).fetchone()
         if folder is None:
             break
         count = _list(job, root, folder, places, count, list_folder)
+    refresh.settle(job, root)
     db.execute("UPDATE roots SET finished = ? WHERE id = ?", (time.time(), root["id"]))
     clock.keep(db)
+    disks.keep(db)
     db.commit()
     job.say("Listed %s files in %s." % (format(count, ","), root["label"]))
 
@@ -228,6 +238,21 @@ def _list(job, root, folder, places, count, list_folder):
         db.execute("UPDATE dirs SET state = 'done' WHERE id = ?", (folder["id"],))
     job.check("%s files listed, now in %s" % (format(count, ","), folder["path"] or root["label"]))
     return count
+
+
+def kind_and_size(name, info):
+    kind = naming.kind_of(name)
+    if info and is_link(info):
+        kind = "link"
+    elif info and not stat.S_ISREG(info.st_mode):
+        kind = "special"
+    return kind, info.st_size if info and info.st_size < 2 ** 63 else None
+
+
+def not_here(name, info, places):
+    """Whether the contents of a file are only in the cloud, as far as can be told."""
+    icloud = name.startswith(".") and name.endswith(".icloud")          # how older Macs mark a file that is only in iCloud
+    return icloud or places.hidden or cloud.is_pointer(name) or bool(info and cloud_only(info))
 
 
 def _add(db, root, folder, entry, name, raw, places):
@@ -265,17 +290,11 @@ def _add(db, root, folder, entry, name, raw, places):
         if new.rowcount and bundle and not folder["bundle_id"]:
             db.execute("UPDATE dirs SET bundle_id = id WHERE id = ?", (new.lastrowid,))
         return 0
-    kind = naming.kind_of(name)
-    if info and is_link(info):
-        kind = "link"
-    elif info and not stat.S_ISREG(mode):
-        kind = "special"
-    size = info.st_size if info and info.st_size < 2 ** 63 else None
+    kind, size = kind_and_size(name, info)
     created = getattr(info, "st_birthtime", None) or (info.st_ctime if info and os.name == "nt" else None)
     shared = "%x:%x" % (info.st_dev, info.st_ino) if info and info.st_nlink > 1 and kind != "link" else None
-    icloud = name.startswith(".") and name.endswith(".icloud")  # how older Macs mark a file that is only in iCloud
     db.execute("INSERT OR IGNORE INTO files (dir_id, name, raw_name, ext, kind, size, modified, created, secret, cloud, sidecar, hard_link) "
                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                (folder["id"], name, raw, naming.extension(name), kind, size, info.st_mtime if info else None, created,
-                naming.secret_file(name, size), int(icloud or bool(info and cloud_only(info))), int(naming.is_sidecar(name)), shared))
+                naming.secret_file(name, size), int(not_here(name, info, places)), int(naming.is_sidecar(name)), shared))
     return 1

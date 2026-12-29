@@ -167,3 +167,15 @@ test("what is inside a box stays inside it", () => {
     for (const k of kids) assert.ok(k.x >= b.x && k.y >= b.y && k.x + k.w <= b.x + b.w + 1e-6 && k.y + k.h <= b.y + b.h + 1e-6);
   }
 });
+
+test("a step can divide only the groups that hold too many of the last facet", () => {
+  const some = make([["Ada", "2020/a", 1], ["Ada", "2020/b", 1], ["Ada", "2021/c", 1], ["Bo", "2020/d", 1], ["Bo", "2021/d", 1]]);
+  const years = E.prepareFacet({ id: "year", label: "Year", names: ["", "2020", "2021"], parent: [0, 0, 0], code: Uint32Array.from([1, 1, 2, 1, 2]) });
+  const works = E.prepareFacet({ id: "work", label: "Work", names: ["", "a", "b", "c", "d"], parent: [0, 0, 0, 0, 0], code: Uint32Array.from([1, 2, 3, 4, 4]) });
+  const all = { ...some, facet: { ...some.facet, year: years, work: works } };
+  const shape = (g) => g.kids.map((k) => [all.facet[k.f].names[k.v], ...(k.kids.length ? [shape(k)] : [])]);
+  const path = (over) => [{ f: "person", d: 1 }, { f: "year", d: 1, ...(over ? { over } : {}) }, { f: "work", d: 1 }];
+  assert.deepEqual(shape(E.group(all, path(2), "files")), [["Ada", [["2020", [["a"], ["b"]]], ["2021", [["c"]]]]], ["Bo", [["d"]]]]);
+  assert.deepEqual(shape(E.group(all, path(9), "files")), [["Ada", [["a"], ["b"], ["c"]]], ["Bo", [["d"]]]]);
+  assert.deepEqual(shape(E.group(all, path(0), "files"))[1], ["Bo", [["2020", [["d"]]], ["2021", [["d"]]]]]);
+});

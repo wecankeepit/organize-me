@@ -337,7 +337,7 @@ const Aside = (() => {
       const sums = tally();
       const proven = info.groups.some((g) => g.level === "proven");
       return [
-        el("p", {}, "These files are on your drives, but you could probably get each of them again, so the maps leave them out. Nothing on your drives was moved or changed. Open a group to see what is in it, and bring back what is yours."),
+        el("p", {}, "These files are on your drives, but you could probably get each of them again, so they get no suggested names and no backup, and each map shows them as one block. When in doubt, a file is not here but on the maps, as “Not sure”. Nothing on your drives was moved or changed. Open a group to see what is in it, and bring back what is yours."),
         el("ul", { class: "groups" }, ...info.groups.map((g, k) => {
           const s = sums[k];
           const list = uniqueMarks(g.parts).map((m) => ({ ...m, answer: "mine" }));
@@ -385,7 +385,7 @@ const Aside = (() => {
       if (c.own || c.now) return [el("button", { onclick: () => undo(c.list) }, "Undo")];
       const as = (answer) => change(c.list.map((m) => ({ ...m, answer })));
       return [
-        el("button", { title: "They are available elsewhere, and the maps leave them out", onclick: () => as("theirs") }, "Leave them out"),
+        el("button", { title: "They are generally downloadable, and go into that block", onclick: () => as("theirs") }, "Leave them out"),
         el("button", { title: "They are your own files, so each gets a place of its own on the maps", onclick: () => as("mine") }, "They are my own work"),
       ];
     }
@@ -552,7 +552,7 @@ const Aside = (() => {
 
     // ---------- saving ----------
 
-    const asFile = () => JSON.stringify({ format: "organize-me marks", inventory: info.inventory, made: new Date().toISOString(), marks: [...marks.values()] }, null, 1);
+    const asFile = () => JSON.stringify({ format: "organize-me marks", inventory: info.inventory, made: new Date().toISOString(), marks: [...marks.values()], selection: ctx.selection?.() ?? [] }, null, 1);
     function save() {
       const link = el("a", { href: URL.createObjectURL(new Blob([asFile()], { type: "application/json" })), download: "organize-me-marks.json" });
       document.body.append(link);
@@ -560,6 +560,7 @@ const Aside = (() => {
       setTimeout(() => (URL.revokeObjectURL(link.href), link.remove()), 5000);
       saved = "Saved with your downloads. Now tell Claude: “use my marks”.";
       draw();
+      return saved;
     }
     async function copy() {
       try {
@@ -581,7 +582,7 @@ const Aside = (() => {
     // ---------- the view ----------
 
     const $view = () => document.getElementById("aside");
-    const VIEWS = { groups: ["What was set aside", groups], doubtful: ["Look at these first", doubtful], random: ["Check some by chance", random] };
+    const VIEWS = { groups: ["What is downloadable", groups], doubtful: ["Look at these first", doubtful], random: ["Check some by chance", random] };
     function draw() {
       if ($view().hidden) return;
       $view().replaceChildren(
@@ -593,6 +594,7 @@ const Aside = (() => {
     read();
     return {
       draw,
+      save,
       aboutBox,
       /** How many files are set aside now, copies once. */
       left: () => rows.reduce((n, i) => n + (isAside(i) && counts(i) ? 1 : 0), 0),

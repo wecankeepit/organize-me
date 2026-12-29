@@ -5,10 +5,10 @@ KINDS = {
     "photo": "jpg jpeg jpe heic heif png gif bmp tif tiff webp raw cr2 cr3 nef arw dng orf rw2 raf srw pef avif",
     "video": "mp4 m4v mov avi mkv wmv flv mpg mpeg mts m2ts 3gp webm vob dv ogv rm rmvb divx",
     "audio": "mp3 m4a m4b m4p aac wav aif aiff flac ogg oga opus wma amr caf mid midi ape",
-    "document": "doc docx docm dot dotx odt rtf txt md pages wpd wps tex pdf ps xps djvu",
-    "sheet": "xls xlsx xlsm xlsb ods numbers csv tsv qif ofx qbw tax",
-    "slides": "ppt pptx pps ppsx odp key",
-    "design": "psd psb ai eps indd indt svg xcf sketch fig afdesign afphoto afpub cdr dwg dxf skp blend "
+    "document": "doc docx docm dot dotx odt rtf txt md pages wpd wps tex pdf ps xps djvu gdoc",
+    "sheet": "xls xlsx xlsm xlsb ods numbers csv tsv qif ofx qbw tax gsheet",
+    "slides": "ppt pptx pps ppsx odp key gslides",
+    "design": "psd psb ai eps indd indt svg xcf sketch fig afdesign afphoto afpub cdr dwg dxf skp blend gdraw "
               "stl obj 3mf step stp prproj aep fcpxml imovieproj band logicx als flp aup aup3 lrcat",
     "ebook": "epub mobi azw azw3 azw4 fb2 lit cbr cbz ibooks",
     "email": "eml emlx msg mbox pst ost olm dbx mbx",

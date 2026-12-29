@@ -196,23 +196,35 @@ PACKETS = ("to-read.txt", "to-look-over.txt", "to-see.txt", "to-compare.txt", "t
 
 def drop(job, readings=None):
     """Deletes from the work folder what was kept of files that are secret by now: pages, readings, fingerprints, pictures. `readings` is their database if it is open. Returns how many files."""
-    from . import reader
     db = job.db
     people = {r[0] for r in db.execute("SELECT f.id FROM files f JOIN dirs d ON d.id = f.dir_id WHERE f.secret IN %s OR d.secret IN %s" % (records.LISTED, records.LISTED))}
     secret = {r["id"] for r in db.execute("SELECT f.id, f.ext, f.secret, d.secret AS closed FROM files f JOIN dirs d ON d.id = f.dir_id WHERE f.secret IS NOT NULL OR d.secret IS NOT NULL")
               if not (may(r["secret"], r["ext"]) and may(r["closed"], r["ext"]))}
     if not secret:
         return 0
-    own = None
+    gone, about = forget(job, secret, readings), 0
+    if gone:
+        about = len(gone & people)
+        if about:
+            job.say("What was kept of %d files that look like records about people, or lie among them, is deleted. Use `share`, and `maps` to make the maps anew." % about)
+        gone -= people
+    if gone:
+        job.say("%d files count as keys, saved logins or the like by now. What was kept of them is deleted. Use `share` if files were read, and `maps` to make the maps anew." % len(gone))
+    return len(gone) + about
+
+
+def forget(job, files, readings=None, why="Some of these files stay closed by now. Make this anew.\n"):
+    """Deletes from the work folder what was kept of these files, by their numbers. Returns the numbers of those of which there was something."""
+    from . import reader
+    db, own, gone = job.db, None, set()
     if readings is None and (job.work / reader.FILE_NAME).exists():
         readings = own = reader.connect(job.work)
-    gone, about = set(), 0
     try:
         db.execute("PRAGMA secure_delete = ON")
         for base, tables in ((db, ABOUT), (readings, READ)):
             for table in tables if base else ():
                 if base.execute("SELECT 1 FROM sqlite_master WHERE name = ?", (table,)).fetchone():
-                    ids = {r[0] for r in base.execute("SELECT DISTINCT file_id FROM %s" % table)} & secret
+                    ids = {r[0] for r in base.execute("SELECT DISTINCT file_id FROM %s" % table)} & files
                     if table == "known":           # that a file is a health record may be known, and nothing else about it
                         ids -= {r[0] for r in base.execute("SELECT file_id, facts FROM known") if r[0] in ids and set(json.loads(r[1])) == {"type"}}
                     base.executemany("DELETE FROM %s WHERE file_id = ?" % table, [(i,) for i in ids])
@@ -220,11 +232,11 @@ def drop(job, readings=None):
         if readings:
             for r in readings.execute("SELECT number, before FROM batches").fetchall():        # for `undo`
                 before = json.loads(r["before"])
-                left = {k: v for k, v in before.items() if k.startswith("puzzles ") or int(k.partition(" ")[2]) not in secret}
+                left = {k: v for k, v in before.items() if k.startswith("puzzles ") or int(k.partition(" ")[2]) not in files}
                 if len(left) < len(before):
                     readings.execute("UPDATE batches SET before = ? WHERE number = ?", (json.dumps(left), r["number"]))
             for r in readings.execute("SELECT number, shown FROM puzzles").fetchall():         # what they said rests on all files shown
-                if secret.intersection(json.loads(r["shown"])):
+                if files.intersection(json.loads(r["shown"])):
                     readings.execute("DELETE FROM puzzles WHERE number = ?", (r["number"],))
     finally:
         if own:
@@ -238,14 +250,8 @@ def drop(job, readings=None):
         for name in PACKETS:            # made for a reader. One without these files stays
             packet = job.work / name
             if packet.exists() and gone.intersection(map(int, re.findall(r'"id": (\d+)', re.split(r"\n(?:Items|Folders):\n", packet.read_text("utf-8", "replace"))[-1]))):
-                packet.write_text("Some of these files stay closed by now. Make this anew.\n", "utf-8")
-        about = len(gone & people)
-        if about:
-            job.say("What was kept of %d files that look like records about people, or lie among them, is deleted. Use `share`, and `maps` to make the maps anew." % about)
-        gone -= people
-    if gone:
-        job.say("%d files count as keys, saved logins or the like by now. What was kept of them is deleted. Use `share` if files were read, and `maps` to make the maps anew." % len(gone))
-    return len(gone) + about
+                packet.write_text(why, "utf-8")
+    return gone
 
 
 # ---------------------------------------------------------------- the guard

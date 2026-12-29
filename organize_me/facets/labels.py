@@ -21,7 +21,11 @@ from .words import KIND_NAMES, day_number, earliest, folder_date, looks_copied, 
 
 NO_DAY = -(2**31)
 WHOSE = ("mine", "unsure", "theirs")
-WHOSE_NAMES = ("Yours", "Not sure", "Available elsewhere")
+WHOSE_NAMES = ("Yours", "Not sure", "Generally downloadable")
+# In doubt a file of a kind that people make stays with the person's own, as "not sure". These rules only know its surroundings or its format, and an answer
+# or another rule says itself how sure it is.
+DOUBTFUL, DOUBT = ("app data", "disk image", "program text", "book"), 0.8
+LITTLE = 0.6
 MONTHS = "January February March April May June July August September October November December".split()
 
 COLUMNS = "id, root_id, root, folder, name, ext, kind, size, modified, secret, hard_link, bundle, answer, copy_group"
@@ -42,6 +46,8 @@ class Labelled:
         # Copies share a set, numbered from 1 (0: no copies). In a set, rank 0 is the one to show for all.
         self.sets = array("I")
         self.rank = array("H")
+        self.second = array("B")      # 1: another name of a file that is here already, on the same disk
+        self.keeping = None           # originals, backup and curated selection
         self.names = []
         self.addresses = {}
         self.computers = {}    # for folders on other computers
@@ -53,6 +59,7 @@ class Labelled:
         self.maps = facets.maps
         self.own = [f.id for f in facets.facets]
         self.aside = None      # what was set aside as available elsewhere
+        self.why, self.why_texts = None, []         # the reason for each file's role
         self.facts = None      # what was learned from contents, when something was
 
     def __len__(self):
@@ -176,6 +183,7 @@ def label(rows, facets, last_year=None, roots=None, dates=None, clocks=None):
     out.copies.extend(1 if g < 0 else copies[g] for g in groups)
     out.sets.extend(0 for _ in groups)
     out.rank.extend(0 for _ in groups)
+    out.second.extend(1 if i in lost else 0 for i in range(len(groups)))
     copied = sorted((i for i, g in enumerate(groups) if g >= 0 and copies[g] > 1), key=groups.__getitem__)
     for number, (_, members) in enumerate(groupby(copied, key=groups.__getitem__), 1):
         # The copy to show is the one most the person's own, outside backups, with the earliest date.
@@ -203,16 +211,37 @@ def _share(members, columns, weak, refused):
                 column[i] = best
 
 
+def _versions(out, db, found):
+    """The role of each file, the work it is a version of, and the places that have a copy of it."""
+    from .. import cloud, keeping, versions          # it uses the facets, so it can't be loaded before them
+    computers = dict(db.execute("SELECT id, computer FROM roots").fetchall())
+    listed = {r[0] for r in db.execute("SELECT root_id FROM joined WHERE source LIKE ?", (cloud.SOURCE + "%",))} if several.has(db, "joined") else ()
+    clouds, on = {name: computers[id] for id, (name, _, _) in found.items() if id in listed}, {name: computers[id] for id, (name, _, _) in found.items()}
+    versions.apply(out, clouds, on,
+                   {r[0]: (r[1], r[2]) for r in db.execute("SELECT file_id, hash, whole FROM reads WHERE hash IS NOT NULL")})
+    # Google gives no fingerprints, so a copy there is one by name and size at best.
+    likely = {r[0] for r in db.execute("SELECT file_id FROM copies WHERE evidence = 'likely'")}
+    for id in listed:
+        likely.update(r[0] for r in db.execute("SELECT f.id FROM files f JOIN dirs d ON d.id = f.dir_id JOIN copies c ON c.file_id = f.id WHERE d.root_id = ?", (id,)))
+    known = {found[r[0]][0]: r[1] for r in db.execute("SELECT root_id, disk FROM disks") if r[0] in found} if several.has(db, "disks") else {}
+    picks = {r[0]: tuple(r)[1:] for r in db.execute("SELECT f.id, p.answer, p.who, p.reason FROM picks p JOIN dirs d ON d.root_id = p.root_id AND d.path = p.folder JOIN files f ON f.dir_id = d.id AND f.name = p.name")} if several.has(db, "picks") else {}
+    return lambda: keeping.apply(out, clouds, on, known, likely, picks)
+
+
 def label_inventory(path, facets):
     """Labels every file of an inventory, except the '._name' files a Mac writes on some drives."""
     db = connect(path)
     try:
+        from ..known import MADE_BY_PEOPLE as known_kinds
         found = several.shown_as(db)
         roots = {id: name for id, (name, _, _) in found.items()}
         last_year = datetime.date.today().year
         clocks = clock.of_roots(db)
         dates = copy_dates(db.execute("SELECT copy_group, root_id, name, folder, modified FROM inventory WHERE sidecar = 0 AND copy_group IS NOT NULL"), last_year, clocks)
-        out = label(db.execute(f"SELECT {COLUMNS} FROM inventory WHERE sidecar = 0"), facets, last_year, roots, dates, clocks)
+        listed = lambda some: ", ".join("'%s'" % x for x in some)  # noqa: E731
+        answer = "CASE WHEN answer = 'theirs' AND rule NOT IN ('copy', 'person', 'collected') AND (confidence < %s OR confidence < %s AND rule IN (%s)) AND kind IN (%s) THEN 'unsure' ELSE answer END AS answer" % (
+            LITTLE, DOUBT, listed(DOUBTFUL), listed((*known_kinds, "ebook")))
+        out = label(db.execute(f"SELECT {COLUMNS.replace('answer', answer)} FROM inventory WHERE sidecar = 0"), facets, last_year, roots, dates, clocks)
         out.addresses = {name: path for name, path, _ in found.values()}
         out.computers = {name: computer for name, _, computer in found.values() if computer}
         out.coverage = covered.coverage(db)
@@ -221,7 +250,10 @@ def label_inventory(path, facets):
         if known or camera.days:
             told = {r[0] for r in db.execute("SELECT s.file_id FROM sorted s JOIN reasons n ON n.id = s.reason_id WHERE n.rule = 'person'")}
             facts.apply(out, known, facets, told, camera)
-        return aside.apply(out, db, roots, work)
+        lay_out = _versions(out, db, found)
+        aside.apply(out, db, roots, work)           # it may put more files on the maps
+        lay_out()
+        return out
     finally:
         db.close()
 

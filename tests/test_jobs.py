@@ -311,15 +311,17 @@ class DriveTest(unittest.TestCase):
         with self.assertRaises(work.Refused):
             work.quiet_hours("at night")
 
-        touched, times = [], [at(3, 0), at(3, 0), at(6, 0)]
+        said, touched, times = [], [], [at(3, 0), at(3, 0), at(3, 0), at(6, 0)]
 
         def listing(path):
             touched.append(len(times))
             return os.scandir(path)
 
         with self.job(pause="02:30-06:00", clock=lambda: times.pop(0) if len(times) > 1 else times[0]) as job:
+            job._say = said.append
             scan.scan(job, scan.add_root(job.db, self.work, str(self.drive)), list_folder=listing)
         self.assertEqual(set(touched), {1}, "the drive was read during the quiet hours")
+        self.assertTrue(any("goes on by itself at 06:00, in about 3 hours 0 minutes" in s for s in said), said)
 
         shutil.rmtree(self.work)
         with self.assertRaises(work.Stopped), self.job(pause="02:30-06:00", clock=lambda: at(3, 0), seconds=1.5) as job:

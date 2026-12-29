@@ -15,6 +15,7 @@ from pathlib import Path
 
 from . import closed, inventory
 
+TELL_AGAIN = 15 * 60        # seconds between two words while it waits for the quiet hours to end
 DEFAULTS = {"pause": "02:30-06:00", "timezone": "", "max_gb": "5", "cloud_names": "no", "series_names": "yes"}
 STALE = 60  # seconds without a sign of life before another computer's job counts as gone
 
@@ -256,13 +257,23 @@ class Job:
         if self.deadline and now >= self.deadline:
             raise Stopped("Stopped because its time was up.")
 
+    def _until(self):
+        now, end = self.clock(), self.hours[1]
+        left = (end - now.hour * 60 - now.minute) % (24 * 60)
+        return ("Paused for the quiet hours, %s. It is waiting and not stuck: it goes on by itself at %02d:%02d, in about %s. To go on now, use `stop` and give the command again with `--pause none`, "
+                "if no backup uses the drive. That is remembered, so set the hours again afterwards." % (self.settings["pause"], end // 60, end % 60, "%d hours %d minutes" % divmod(left, 60) if left >= 120 else "%d minutes" % left))
+
     def _wait_out_quiet_hours(self):
         self.state = "paused"
         listed = self.progress
-        self.say("Paused for the quiet hours, %s." % self.settings["pause"])
+        self.say(self._until())
         self._beat()
+        told = time.monotonic()
         while is_quiet(self.hours, self.clock()):
             self._must_stop(time.monotonic())
+            if time.monotonic() - told >= TELL_AGAIN:
+                told = time.monotonic()
+                self.say(self._until())
             time.sleep(1)
         self.state = "running"
         self._say("Going on after the quiet hours.")

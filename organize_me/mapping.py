@@ -1,8 +1,9 @@
-"""The commands of the facet maker and the maps: survey, check and maps. docs/facets.md tells Claude how to use them."""
+"""The commands of the facet maker and the maps: survey, check, selection and maps. docs/facets.md tells Claude how to use them."""
 
 import sys
 from pathlib import Path
 
+from . import chosen, disks, inventory
 from .facets import labels, survey
 from .facets.rules import Facets, FacetsError
 from .maps import build, suggest
@@ -23,7 +24,7 @@ def _suggestions(labelled):
     return "\n".join(lines) + "\n"
 
 
-def run(command, folder, facets=None, title=None, note="", invented=False):
+def run(command, folder, facets=None, title=None, note="", invented=False, after=0):
     """Runs one command on a work folder. None of them opens a person's files, and they write only in that folder."""
     where = Path(folder)
     path = Path(facets) if facets else where / "facets.json"
@@ -40,8 +41,17 @@ def run(command, folder, facets=None, title=None, note="", invented=False):
     except FacetsError as e:
         print(e, file=sys.stderr)
         return 1
+    if command == "maps":
+        db = inventory.connect(where, write=True)       # lists from before the disks were noted
+        disks.keep(db)
+        db.close()
     labelled = labels.label_inventory(where, rules)
-    if command == "survey":
+    if command == "selection":
+        text, more = chosen.listing(labelled, after)
+        print(text)
+        if more:
+            print("%d more follow, with fewer signs: selection --after %d" % (more, after + chosen.LISTED), file=sys.stderr)
+    elif command == "survey":
         _write(where / "survey.md", survey.survey(labelled))
     elif command == "check":
         _write(where / "fit.md", survey.report(labelled) + "\n" + _suggestions(labelled))

@@ -10,7 +10,7 @@ from itertools import permutations
 
 def _levels(labelled):
     """The levels a path may use: each facet at its first level."""
-    return [(f.id, 1) for f in labelled.facets if f.id not in ("whose", "where")]
+    return [(f.id, 1) for f in labelled.facets if f.id not in ("whose", "where", "role", "work", "kept")]
 
 
 def _cube(labelled, levels):

@@ -1,7 +1,7 @@
 """What a file says about itself: the details stored in it, and the start of its text. Read by code, on this computer.
 
 A zip, a mail archive or another file that holds files stays one file. It is looked into only as far as it takes to say what it is:
-which names it lists, or whose mail it is, from when and about what.
+which names it lists, or whose mail it is, from when and about what. No file inside a zip or a tar is opened, only the list of their names.
 
 Only the standard library is used, so some files stay closed books: scans, pictures, and PDFs with unusual lettering. Those
 come back without text, and a stronger reader can take them later. At most READ bytes of any file are read.
@@ -34,6 +34,9 @@ TAGGED = {"html", "htm", "xhtml", "xml", "mht", "mhtml", "svg", "opml", "plist"}
 OPEN_XML = {"docx": "word/document.xml", "docm": "word/document.xml", "dotx": "word/document.xml", "odt": "content.xml", "ods": "content.xml", "odp": "content.xml"}
 DOI = re.compile(r"\b10\.\d{4,9}/[^\s\"<>()]+[^\s\"<>().,;]")
 ISBN = re.compile(r"\bISBN(?:-1[03])?:?\s*((?:97[89][- ]?)?(?:\d[- ]?){9}[\dXx])\b")
+# These are zips inside, but one document to a person. No other zip has a file in it opened, whatever its ending says.
+DOCUMENTS = set(OPEN_XML) | set("xlsx xlsm xltx pptx pptm potx ppsx epub vsdx vsdm pages numbers key dotm ott odg".split())
+INSIDE = ("title", "author", "made", "publisher", "identifier")          # what older versions took from a file inside a zip
 TAR = {"tar", "tgz", "gz", "bz2", "tbz", "xz", "txz"}
 MAIL_ARCHIVES = {"pst", "ost", "mbox", "mbx", "dbx", "olm"}
 KEY = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY")
@@ -215,6 +218,8 @@ def of_zip(file, ext):
     marks = {}
     with zipfile.ZipFile(file) as z:
         names = z.namelist()
+        if ext not in DOCUMENTS:
+            return held(names), listed(names)
 
         def part(name, most=START):
             if name not in names:
@@ -253,7 +258,7 @@ def of_zip(file, ext):
                 with z.open(n) as inside:
                     text += older.iwork(inside.read(START)) + "\n"
             return marks, text
-        return dict(marks, **held(names)), listed(names)
+        return marks, ""
 
 
 def spread(things, most):

@@ -13,7 +13,7 @@ from .work import Refused
 FORMAT = "organize-me marks"
 FILES = "organize-me-marks*.json"      # a browser adds (1) to a second one
 ANSWERS = {"mine": ("mine", "person", "You marked it as yours."),
-           "theirs": ("theirs", "person", "You marked it as available elsewhere."),
+           "theirs": ("theirs", "person", "You marked it as generally downloadable."),
            "collected": ("theirs", "collected", "You keep these together.")}
 COPY = "It is a copy of a file you marked as yours."
 SCOPE = ("root_id", "folder", "deep", "name", "ext", "rule", "text")
@@ -53,7 +53,7 @@ def save(db, text):
         raw = json.JSONDecoder().raw_decode(text[max(text.find("{"), 0):])[0]       # pasted marks begin with a line for Claude
         if raw["format"] != FORMAT:
             raise ValueError
-        listed, whose = raw["marks"], raw["inventory"]
+        listed, whose, chosen = raw["marks"], raw["inventory"], raw.get("selection") or []
         roots = {r[0] for r in db.execute("SELECT id FROM roots")}
         rows = []
         for number, m in enumerate(listed, 1):
@@ -63,6 +63,9 @@ def save(db, text):
                 rows.append((_scope(m, roots), m["answer"]))
             except (ValueError, KeyError, TypeError, AttributeError) as error:
                 raise Refused("Mark %d can't be used: %s. Nothing was saved." % (number, error))
+        for number, p in enumerate(chosen, 1):
+            if not isinstance(p, dict) or p.get("root") not in roots or not isinstance(p.get("folder"), str) or not isinstance(p.get("name"), str) or p.get("answer") not in ("in", "out", None):
+                raise Refused("Choice %d for the curated selection can't be used. Nothing was saved." % number)
     except (ValueError, KeyError, TypeError):
         raise Refused("This isn't a file of marks from the maps page. Nothing was saved.")
     if whose != identity(db):
@@ -73,9 +76,14 @@ def save(db, text):
             db.execute("DELETE FROM marks WHERE " + same, scope)
         else:
             db.execute("INSERT OR REPLACE INTO marks (%s, answer) VALUES (?, ?, ?, ?, ?, ?, ?, ?)" % ", ".join(SCOPE), scope + (answer,))
+    for p in chosen:
+        db.execute("DELETE FROM picks WHERE root_id = ? AND folder = ? AND name = ?", (p["root"], p["folder"], p["name"]))
+        if p["answer"]:
+            db.execute("INSERT INTO picks VALUES (?, ?, ?, ?, 'person', '')", (p["root"], p["folder"], p["name"], p["answer"]))
     db.commit()
-    back = sum(answer is None for _, answer in rows)
-    return len(rows) - back, back
+    answers = [answer for _, answer in rows] + [p["answer"] for p in chosen]
+    back = sum(answer is None for answer in answers)
+    return len(answers) - back, back
 
 
 def _all(db):
