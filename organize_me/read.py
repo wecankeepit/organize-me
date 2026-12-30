@@ -162,8 +162,79 @@ def _to_open(cluster, shut):
     return None
 
 
-def find_copies(job, names_only=False):
-    """Copies, from names first. Opens a file only if another of the same size and ending has a different name or date, and none with `names_only`."""
+def _alike_in_kind(states):
+    """Of (files, one of them, state), those that could be the same as another one. A copy can have another ending, but hardly another kind, unless its name says nothing."""
+    if any(r["kind"] == "other" for _, r, _ in states):
+        return states if len(states) > 1 else []
+    count = {}
+    for _, r, _ in states:
+        count[r["kind"]] = count.get(r["kind"], 0) + 1
+    return [s for s in states if count[s[1]["kind"]] > 1]
+
+
+def _apart(clusters, read):
+    """The same clusters, but where files of one were opened and differ, each content is one of its own, and so is each file that wasn't opened."""
+    for c in clusters:
+        if len({read[r["id"]] for r in c if r["id"] in read}) < 2:
+            yield c
+            continue
+        parts = {}
+        for r in c:
+            parts.setdefault(read.get(r["id"], r["id"]), []).append(r)
+        yield from parts.values()
+
+
+def _waiting(clusters, read, failed, shut, drives):
+    """
+    [(files, one of them, "read", "open" or "away")] for the contents of one size that are worth comparing, so that no copy of the person's files is missed: also small ones, those with another ending, and those that share a size with a file on
+    another computer. That one can only be opened there, so the fingerprints meet when its list comes back. Small files that are generally downloadable are left
+    out, because thousands of them share each size, and so is a size that only such files have. What could not be read once is not tried again.
+    """
+    if all(r["answer"] == "theirs" for c in clusters for r in c):
+        return []
+    clusters = list(_apart(clusters, read))
+    small = clusters[0][0]["size"] < WORTH_OPENING
+    states = []
+    for c in clusters:
+        if small and all(r["answer"] == "theirs" for r in c):
+            continue
+        done = next((r for r in c if r["id"] in read), None)
+        if not done and any(r["id"] in failed for r in c):
+            continue
+        here = None if done else _to_open(c, shut)
+        away = None if done or here else next((r for r in c if r["cloud"] == 2 and not r["secret"] and r["root_id"] not in drives), None)
+        if done or here or away:
+            states.append((c, done or here or away, "read" if done else "open" if here else "away"))
+    return _alike_in_kind(states)
+
+
+def to_settle(db, shut, drives):
+    """The numbers of files whose number of copies `copies --every` could still change, here or on the computer they are on: those worth opening, and those they would be compared with."""
+    twin, out = _twins(db), set()
+    read, failed = _what_was_read(db)
+    for group in _groups(db):
+        states = _waiting(_join_twins(_same_name(group), twin), read, failed, shut, drives)
+        left = [s for s in states if s[2] != "read"]
+        for s in states if left else ():
+            if s[2] != "read" or any("other" in (s[1]["kind"], o[1]["kind"]) or s[1]["kind"] == o[1]["kind"] for o in left):
+                out.update(r["id"] for r in s[0])
+    return out
+
+
+def _what_was_read(db):
+    """({file: fingerprint}, the files that could not be read)"""
+    return {r[0]: r[1] for r in db.execute("SELECT file_id, hash FROM reads WHERE hash IS NOT NULL")}, {r[0] for r in db.execute("SELECT file_id FROM reads WHERE failed IS NOT NULL")}
+
+
+def _drives(db):
+    return {r[0] for r in db.execute("SELECT root_id FROM joined WHERE source LIKE ?", (cloud.SOURCE + "%",))}
+
+
+def find_copies(job, names_only=False, every=False, only_count=False):
+    """
+    Copies, from names first. Opens a file only if another of the same size and ending has a different name or date, and none with `names_only`.
+    `every` looks further, as _waiting says, and with `only_count` it says what that would take and opens nothing.
+    """
     db = job.db
     job.uses_drive = False
     job.check("Comparing sizes and names")
@@ -177,9 +248,13 @@ def find_copies(job, names_only=False):
     db.commit()
     twin = _twins(db)
     waiting, shut = [], closed.by_person(job)
+    more, drives = [], _drives(db)
+    read, failed = _what_was_read(db) if every else ({}, ())
     for group in _groups(db):
         job.check()
         clusters = _join_twins(_same_name(group), twin)
+        if every:
+            more += [(r["id"], r["size"], r["root_id"]) for _, r, state in _waiting(clusters, read, failed, shut, drives) if state == "open"]
         if len(clusters) < 2 or group[0]["size"] < WORTH_OPENING or all(r["answer"] == "theirs" for r in group):
             continue
         some_unsure = any(r["answer"] == "unsure" for r in group)
@@ -191,7 +266,9 @@ def find_copies(job, names_only=False):
         for same in by_ending.values():
             if len(same) > 1:
                 waiting += same
-    db.executemany("INSERT OR IGNORE INTO reads (file_id) VALUES (?)", waiting)
+    if only_count:
+        return _tell(job, more)
+    db.executemany("INSERT OR IGNORE INTO reads (file_id) VALUES (?)", waiting + [m[:1] for m in more])
     db.commit()
     if names_only:
         left = db.execute("SELECT COUNT(*) FROM reads WHERE hash IS NULL AND failed IS NULL").fetchone()[0]
@@ -199,6 +276,26 @@ def find_copies(job, names_only=False):
     else:
         _read_waiting(job)
     _save_groups(job)
+
+
+def _tell(job, more):
+    """What looking further would take. On an old disk each file costs a few movements of its arm, so the number of files counts more than their size."""
+    found = {}
+    for _, size, root in more:
+        files, bytes_ = found.get(root, (0, 0))
+        found[root] = files + 1, bytes_ + min(size, 3 * PIECE)
+    if not found:
+        job.say("Nothing is left to compare. No file was opened.")
+    for r in job.db.execute("SELECT id, path FROM roots ORDER BY id").fetchall():
+        if r["id"] in found:
+            files, bytes_ = found[r["id"]]
+            job.say("%s: %s files to open, %.1f GB to read. About %s on an old hard disk, %s on a fast one." % (r["path"], format(files, ","), bytes_ / 1e9, _long(files / 15 + bytes_ / 60e6), _long(files / 400 + bytes_ / 400e6)))
+    if found:
+        job.say("No file was opened. The times are guesses. `copies --every` without --estimate does it, and can stop and go on.")
+
+
+def _long(seconds):
+    return "%.0f hours" % (seconds / 3600) if seconds >= 5400 else "%.0f minutes" % (seconds / 60) if seconds >= 90 else "a minute"
 
 
 def _read_waiting(job):
@@ -232,11 +329,49 @@ def _read_waiting(job):
     db.commit()
 
 
+def _join(group, found, twin, drives):
+    """
+    [(file, its group, evidence)] for files of one size. They are joined by what is in them, then by a name and date, a place in a numbered row, or a likely copy in a
+    cloud drive. What is in them wins: two that were opened and differ are never one, whatever else speaks for it. Where a sign holds for files that differ, it says
+    nothing about those that weren't opened either.
+    """
+    hash = {i: h for i, (h, _) in found.items()}
+    named = _same_name(group)
+    likely = _likely(group, named, drives)
+    signs = {}
+    for number, cluster in enumerate(named):
+        for r in cluster:
+            i = r["id"]
+            for strength, key in ((0, hash.get(i)), (1, r["hard_link"]), (2, number), (3, twin.get(i)), (4, r["name"].lower() if i in likely else None)):
+                if key is not None:
+                    signs.setdefault((strength, key), []).append(i)
+    above, holds, by = {r["id"]: r["id"] for r in group}, dict(hash), {}
+
+    def top(i):
+        while above[i] != i:
+            above[i] = i = above[above[i]]
+        return i
+
+    for (strength, _), files in sorted(signs.items(), key=lambda s: s[0][0]):
+        if len({holds[top(i)] for i in files if top(i) in holds}) > 1:
+            continue
+        for i in files:
+            one, two = sorted((top(files[0]), top(i)))
+            if one != two:
+                above[two] = one
+                if two in holds:
+                    holds[one] = holds[two]
+        if len(files) > 1:
+            for i in files:
+                by.setdefault(i, strength)
+    return [(i, top(i), ("whole" if found[i][1] else "parts") if by[i] == 0 else ("", "whole", "name", "order", "likely")[by[i]]) for i in above if i in by]
+
+
 def _save_groups(job):
     """Write all groups in one step, so a reader sees the old ones or the new ones."""
     db = job.db
     rows, twin = [], _twins(db)
-    drives = {r[0] for r in db.execute("SELECT root_id FROM joined WHERE source LIKE ?", (cloud.SOURCE + "%",))}
+    drives = _drives(db)
     for group in _groups(db):
         job.check()
         found, ids = {}, [r["id"] for r in group]
@@ -244,47 +379,7 @@ def _save_groups(job):
             some = ids[at:at + 500]
             for r in db.execute("SELECT file_id, hash, whole FROM reads WHERE hash IS NOT NULL AND file_id IN (%s)" % ",".join("?" * len(some)), some):
                 found[r["file_id"]] = (r["hash"], r["whole"])
-        # Join files that share a name and date, a fingerprint, or a place on the disk.
-        above = {i: i for i in ids}
-
-        def top(i):
-            while above[i] != i:
-                above[i] = above[above[i]]
-                i = above[i]
-            return i
-
-        first_with, times = {}, {}
-        named = _same_name(group)
-        likely = _likely(group, named, drives)
-        for number, cluster in enumerate(named):
-            for r in cluster:
-                keys = [("name", number)]
-                if r["id"] in found:
-                    keys.append(("hash", found[r["id"]][0]))
-                if r["id"] in twin:
-                    keys.append(("order", twin[r["id"]]))
-                if r["hard_link"]:
-                    keys.append(("link", r["hard_link"]))
-                if r["id"] in likely:
-                    keys.append(("likely", r["name"].lower()))
-                for key in keys:
-                    times[key] = times.get(key, 0) + 1
-                    one, two = top(first_with.setdefault(key, r["id"])), top(r["id"])
-                    above[max(one, two)] = min(one, two)
-        sizes = {}
-        for i in ids:
-            sizes[top(i)] = sizes.get(top(i), 0) + 1
-        name_of = {r["id"]: number for number, cluster in enumerate(named) for r in cluster}
-        for r in group:
-            if sizes[top(r["id"])] < 2:
-                continue
-            alone = times[("name", name_of[r["id"]])] < 2
-            evidence = "order" if r["id"] in twin and alone else "likely" if r["id"] in likely and alone else "name"
-            if r["id"] in found and times[("hash", found[r["id"]][0])] > 1:
-                evidence = "whole" if found[r["id"]][1] else "parts"
-            elif r["hard_link"] and times[("link", r["hard_link"])] > 1:
-                evidence = "whole"
-            rows.append((r["id"], top(r["id"]), evidence))
+        rows += _join(group, found, twin, drives)
     db.commit()
     db.execute("DELETE FROM copies")
     db.executemany("INSERT INTO copies VALUES (?, ?, ?)", rows)

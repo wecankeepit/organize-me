@@ -66,6 +66,15 @@ h1 { font-size: 25px; line-height: 1.15; letter-spacing: -.015em; text-wrap: bal
 #keeping { flex: 1; display: flex; flex-direction: column; padding: 0 24px 18px; gap: 10px; min-height: 600px; }
 #keeping .says { max-width: 100ch; }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 16px; color: var(--soft); font-size: 14px; }
+.legend[hidden] { display: none; }
+.legend.sure { margin: 0 0 8px; }
+.legend button { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; padding: 2px 0; font: inherit; color: inherit; cursor: pointer; }
+.box.maybe, .box.open-question, .box.left, .legend .maybe, .legend .open-question, .legend .left { --line: color-mix(in srgb, currentColor 20%, transparent); }
+.box.maybe, .legend .maybe { background-image: repeating-linear-gradient(135deg, transparent 0 6px, var(--line) 6px 7.5px); }
+.box.open-question, .legend .open-question { background-image: repeating-linear-gradient(45deg, transparent 0 6px, var(--line) 6px 7.5px); }
+.box.left, .legend .left { background-image: radial-gradient(circle, var(--line) 1.4px, transparent 1.6px); background-size: 8px 8px; }
+.legend button:disabled { opacity: 1; cursor: default; text-decoration: none; }
+.legend button:hover { text-decoration: underline; }
 .legend span { display: inline-flex; align-items: center; gap: 6px; }
 .legend i { width: 18px; height: 13px; background: light-dark(#a8cbf3, #29507c); border-radius: 2px; }
 .sections { display: grid; grid-template-columns: 5fr 5fr 3fr; gap: 16px; min-height: 0; }
@@ -82,6 +91,21 @@ h1 { font-size: 25px; line-height: 1.15; letter-spacing: -.015em; text-wrap: bal
 .box.drive:not(.planned) { border: 1px solid var(--ink); }
 .box.likely, .legend .likely { background-image: repeating-linear-gradient(135deg, transparent 0 7px, color-mix(in srgb, var(--page) 55%, transparent) 7px 10px); }
 
+#map .drive { border: 1px solid var(--ink); }
+#map .free, .rooms .free { background-color: var(--page) !important; border: 1px solid var(--line); }
+#map .other, #map .lost, .rooms .other { background-image: repeating-linear-gradient(45deg, transparent 0 8px, color-mix(in srgb, var(--ink) 9%, transparent) 8px 9px); }
+
+.rooms { display: grid; gap: 6px; }
+.rooms h2 { font-size: 16px; }
+.rooms ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.rooms .bar-of { display: flex; height: 22px; min-width: 12px; border: 1px solid var(--ink); }
+.rooms .bar-of i { min-width: 0; }
+.rooms .files { background: light-dark(#a8cbf3, #29507c); }
+.rooms .other { background-color: light-dark(#d5d8dc, #3a3e43); }
+.rooms .planned { background: light-dark(#eceef0, #25282b); border: 1px dashed var(--soft); }
+.rooms .free { border: 0; }
+.rooms .soft { color: var(--soft); font-size: 14px; }
+
 .split { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; min-height: 0; }
 #map { position: relative; overflow: hidden; min-height: 380px; background: var(--field); }
 .box { position: absolute; overflow: hidden; border-radius: 2px; line-height: 1.2; cursor: pointer; transition: left .28s, top .28s, width .28s, height .28s; }
@@ -96,6 +120,9 @@ h1 { font-size: 25px; line-height: 1.15; letter-spacing: -.015em; text-wrap: bal
 .panel .names small { display: block; white-space: normal; }
 .panel .names .none { color: var(--soft); }
 .panel dl { display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; margin: 0; }
+.panel dl.sure { display: block; }
+.panel dl.sure dd { margin-bottom: 8px; color: var(--soft); }
+.panel dl.sure dt { color: inherit; }
 .panel dt { color: var(--soft); }
 .panel dd { margin: 0; overflow-wrap: anywhere; }
 #check, #covers, #find-work { display: block; border: 0; padding: 2px 0; min-height: 0; color: var(--act); text-align: start; text-decoration: underline; text-underline-offset: 3px; }

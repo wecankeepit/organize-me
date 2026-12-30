@@ -23,6 +23,7 @@
     <input id="find" type="search" placeholder="Find files or folders" aria-label="Find files or folders" autocomplete="off" spellcheck="false">
     <label class="check"><input id="once" type="checkbox" checked> Count copies once</label>
     <label class="check"><input id="theirs" type="checkbox" checked> Show generally downloadable files</label>
+    <label class="check" hidden><input id="whole" type="checkbox" checked> Show whole drives, with free space</label>
   </div>
 </header>
 
@@ -49,6 +50,7 @@
     <div class="sections"></div>
     <aside class="panel" aria-live="polite"></aside>
   </div>
+  <div class="rooms" hidden></div>
 </main>
 
 <main id="explore" hidden>
@@ -62,6 +64,7 @@
     <div id="naming" class="choice" role="group" aria-label="Which names are shown"></div>
     <div id="sizes" class="choice" role="group" aria-label="What a box's size means"></div>
   </div>
+  <div id="sure" class="legend sure" role="group" aria-label="How sure the number of copies is" hidden></div>
   <div class="split">
     <div id="map" role="group" aria-label="The map"></div>
     <aside id="panel" class="panel" aria-live="polite"></aside>
@@ -72,6 +75,7 @@
 {{blocks}}<script>
 {{engine}}
 {{aside}}
+{{space}}
 {{works}}
 {{keeping}}
 {{page}}

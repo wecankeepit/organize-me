@@ -15,7 +15,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE.parent.parent), str(HERE)]
 
-from organize_me import inventory, naming  # noqa: E402
+from organize_me import inventory, naming, space  # noqa: E402
 from sparse import sparse  # noqa: E402
 
 
@@ -43,6 +43,14 @@ def make_files(folder):
                 out.write(mark)
             out.truncate(row["size"])
         os.utime(path, (row["modified"], row["modified"]))
+
+
+def room(db, root, disk, total, used_by_others, block):
+    """Gives a listed folder an invented disk of `total` bytes, on which files that aren't listed take `used_by_others`."""
+    db.execute("INSERT OR REPLACE INTO disks VALUES (?, ?)", (root, disk))
+    listed, taken = space._taken(db, root, block, True)
+    free = (total - taken - used_by_others) // block * block
+    db.execute("INSERT OR REPLACE INTO room VALUES (?, ?, 'exfat', ?, ?, ?, ?, ?, ?)", (root, disk + ", 1", total, free, block, listed, taken, time.time()))
 
 
 def make_inventory(work):
@@ -81,6 +89,7 @@ def make_inventory(work):
     for ids in first.values():
         if len(ids) > 1:
             db.executemany("INSERT INTO copies VALUES (?, ?, 'whole')", [(i, ids[0]) for i in ids])
+    room(db, root, "invented disk 1", 160000000000, 9000000000, 1 << 20)
     db.commit()
     db.close()
     return path

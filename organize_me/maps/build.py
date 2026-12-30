@@ -10,7 +10,7 @@ import os
 import sys
 from array import array
 
-from .. import names
+from .. import names, repeats
 from ..aside import Aside, VAGUE
 from ..facets.labels import NO_DAY, WHOSE_NAMES
 from ..reader import count_known
@@ -78,6 +78,9 @@ def _from_places(labelled, there, used):
         if kept & set(labelled.codes["role"]):
             out.append({"name": "Only in a backup or an archive", "says": "Files that have no copy or other version anywhere else on these maps.",
                         "path": [("role", 1), ("when", 1), ("kind", 1)], "size": "files", "in": [{"f": "role", "d": 1, "not": sorted({*none("role"), *range(len(role.names))} - kept)}]})
+    if repeats.TIMES in there and repeats.TIMES not in used:
+        out.append({"name": "Number of copies", "says": "How many times the same content is here, whatever the files are called. Every copy is counted and takes its room. The colors say how sure it is.",
+                    "path": [(repeats.TIMES, 2), ("kind", 1)], "size": "size", "times": True})
     if "kept" in there and "kept" not in used:
         out.append({"name": "Where copies are kept", "says": "Which files are in one of the listed places only, and which are in several.", "path": [("kept", 1), ("kind", 1)], "size": "size"})
     return out
@@ -143,7 +146,7 @@ def build(labelled, title="Your files, many ways", note="", invented=False):
         spots, kind = _smallest(k["spots"], len(k["names"]))
         for id, column in (("kept-files", k["files"]), ("kept-spots", spots), ("kept-states", k["states"]), ("kept-safe", k["safe"]), ("kept-tree", json.dumps({"names": k["names"], "parents": k["parents"]}, ensure_ascii=False, separators=(",", ":")).encode())):
             blocks.append(_block(id, column))
-        keeping = {"array": kind} | {x: k[x] for x in ("sections", "added", "home", "drives", "clouds", "second", "waiting", "spare", "unsure", "picks")} | {"whys": list(k["whys"].items())}
+        keeping = {"array": kind} | {x: k[x] for x in ("sections", "added", "home", "drives", "clouds", "second", "waiting", "spare", "full", "rooms", "unsure", "picks")} | {"whys": list(k["whys"].items())}
     systems, known = [], []
     if labelled.facts:
         # What the page says about one file, and its name in each system. One line for each file, empty where nothing is known.
@@ -168,6 +171,8 @@ def build(labelled, title="Your files, many ways", note="", invented=False):
         "addresses": labelled.addresses,
         "computers": labelled.computers,
         "keeping": keeping,
+        "drives": [{k: v for k, v in d.items() if k != "pool"} for d in labelled.drives],
+        "copies": repeats.SAYS,
         "downloadable": WHOSE_NAMES[2],
         "coverage": labelled.coverage,
         "maps": [{**m, "path": [{"f": s[0], "d": s[1]} | ({"over": s[2]} if len(s) > 2 else {}) for s in m["path"]]} for m in gallery(labelled)],
@@ -179,6 +184,7 @@ def build(labelled, title="Your files, many ways", note="", invented=False):
         "{{blocks}}": "".join(blocks),
         "{{engine}}": _read("engine.js"),
         "{{aside}}": _read("aside.js"),
+        "{{space}}": _read("space.js"),
         "{{works}}": _read("works.js"),
         "{{keeping}}": _read("keeping.js"),
         "{{page}}": _read("page.js"),

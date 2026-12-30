@@ -45,8 +45,12 @@ def start(top=TOP):
     for old in top.iterdir():
         if old.is_dir() and not old.is_symlink():
             _remove(old)
-    folder = Path(tempfile.mkdtemp(prefix="run-", dir=top))
-    held = _hold(folder.with_suffix(".lock"))
+    # The lock comes first: a folder without one looks like that of a run that is gone, and another run that starts now would remove it.
+    number, lock = tempfile.mkstemp(prefix="run-", suffix=".lock", dir=top)
+    os.close(number)
+    held = _hold(lock)
+    folder = Path(lock).with_suffix("")
+    folder.mkdir(mode=0o700)
 
     def end():
         if held and not held.closed:

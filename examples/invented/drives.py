@@ -43,7 +43,6 @@ def build(work, more=()):
         roots[name] = db.execute("INSERT INTO roots (path, label, computer, started, finished) VALUES (?, ?, ?, ?, ?)", (address, name, computer, now, now)).lastrowid
     db.execute("INSERT INTO joined VALUES (?, 'cloud:invented', 1, '/', ?)", (roots[CLOUD], now))
     first = db.execute("SELECT MIN(id) FROM roots").fetchone()[0]
-    db.executemany("INSERT INTO disks VALUES (?, ?)", [(first, "invented disk 1"), (roots[SPARE], "invented disk 2")])
 
     def folder(root, path):
         if (root, path) not in folders:
@@ -79,6 +78,7 @@ def build(work, more=()):
     put(SPARE, "bake sale poster final.pdf", 300119, 1525132800, "mine")
     for one in more:
         put(*one)
+    make.room(db, roots[SPARE], "invented disk 2", 500000000000, 120000000000, 1 << 18)
     db.commit()
     db.close()
     return path

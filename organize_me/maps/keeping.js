@@ -40,6 +40,17 @@ const Keeping = (() => {
     for (let v = parents.length - 1; v > 0; v--) if (parents[v]) for (let s = 0; s < 3; s++) all[parents[v]][s] += all[v][s];
     return { all, own };
   }
+  /** For each drive with known room: the bytes of its listed files here, and what the suggested copies would take in whole blocks. `drive` gives the drive of a row, or nothing for a row that doesn’t count. */
+  function roomsOf(rows, sizes, rooms, drive) {
+    const at = new Map(rooms.map((r) => [r.name, { ...r, files: 0, coming: 0 }]));
+    for (let i = 0; i < rows.n; i++) {
+      const r = at.get(drive(rows.spots[i], rows.states[i] === PLANNED));
+      if (!r) continue;
+      if (rows.states[i] === PLANNED) r.coming += Math.ceil(sizes[i] / r.block) * r.block;
+      else r.files += sizes[i];
+    }
+    return [...at.values()];
+  }
   const sum = (a, b) => a.map((x, i) => x + b[i]);
   function countsOf(g, t) {
     if (g.more) return g.more.map((k) => countsOf(k, t)).reduce(sum);
@@ -211,6 +222,45 @@ const Keeping = (() => {
       ];
     }
 
+    /** Bars as long as the drives are large: what is on them, and whether the missing copies would fit. */
+    /** The selection is small, so only suggested backups count as copies to come. */
+    const driveOf = (v, planned) => (planned && ups(v)[0] !== BACKUP ? null : base.names[ups(v)[1]]);
+    const allRooms = () => roomsOf(rows, whole.size, info.rooms, driveOf);
+    /** The drives on which backups are suggested. */
+    function targets() {
+      const out = new Set();
+      for (let i = 0; i < rows.n; i++) if (rows.states[i] === PLANNED) out.add(driveOf(rows.spots[i], true));
+      return [...out].filter(Boolean);
+    }
+    function rooms() {
+      const all = allRooms();
+      const most = Math.max(...all.map((r) => r.total), 1);
+      const row = (r) => {
+        const fits = r.coming <= r.free;
+        const parts = [["files", Math.min(r.files, r.total - r.free)], ["other", Math.max(0, r.total - r.free - r.files)], ["planned", Math.min(r.coming, r.free)], ["free", Math.max(0, r.free - r.coming)]];
+        const bar = el("div", { class: "bar-of", "aria-hidden": "true" }, ...parts.filter(([, n]) => n > 0).map(([name, n]) => {
+          const part = el("i", { class: name });
+          part.style.flex = `${n} 1 0`;
+          return part;
+        }));
+        bar.style.width = `${(r.total / most) * 100}%`;
+        return el("li", {}, el("div", {}, el("b", {}, r.name), ` ${bytes(r.free)} free of ${bytes(r.total)}. `, r.coming ? (fits ? `The suggested copies need ${bytes(r.coming)}, so they fit.` : `The suggested copies need ${bytes(r.coming)}, which is more than is free.`) : ""), bar);
+      };
+      const second = () => {
+        if (!targets().includes(info.second)) return "";
+        let need = 0;
+        for (let i = 0; i < rows.n; i++) if (rows.states[i] === PLANNED && driveOf(rows.spots[i], true) === info.second) need += whole.size[i];
+        const bar = el("div", { class: "bar-of planned", "aria-hidden": "true" });
+        bar.style.width = `${Math.min(100, (need / most) * 100)}%`;
+        return el("li", {}, el("div", {}, el("b", {}, info.second), ` isn’t listed here yet. It would need at least ${bytes(need)} free.`), bar);
+      };
+      const days = [...new Set(info.rooms.map((r) => r.day))].sort();
+      const at = $(".rooms");
+      at.hidden = !!zoom || !all.length || !ctx.whole();
+      if (!at.hidden) at.replaceChildren(el("h2", {}, "Room on your drives"), el("ul", {}, ...all.sort((a, b) => b.total - a.total).map(row), second()),
+        el("p", { class: "soft" }, `Blue is your files on this map, dashed is room for suggested copies, white is free, and the rest is everything else in use. Measured on ${days.map(ctx.dayName).join(" and ")}.`));
+    }
+
     // ---------- the card in the gallery ----------
 
     function card(canvas, fit, every) {
@@ -291,6 +341,7 @@ const Keeping = (() => {
       const all = new Uint8Array(rows.n);
       for (const { keep } of drawn) for (let i = 0; i < rows.n; i++) all[i] |= keep[i];
       counts = tally(rows, base.parents, all);
+      rooms();
       place();
       panel();
       if (!names() && drawn.some((d) => d.root.kids.some((k) => k.row != null))) needNames().then(() => view.hidden || (place(), panel()));
@@ -396,17 +447,29 @@ const Keeping = (() => {
       return m;
     };
 
+    /** Whether the drives on which copies are suggested have room for them; nothing when one of them wasn't measured. */
+    function fits() {
+      const all = allRooms().filter((r) => r.coming);
+      const to = targets();
+      if (!to.length || !to.every((d) => all.some((r) => r.name === d))) return "";
+      const small = all.filter((r) => r.coming > r.free).map((r) => r.name);
+      return small.length ? ` There isn’t enough free space for that on ${list(small)}.` : ` There is room for that on ${list(to)}.`;
+    }
     function summary() {
       const f = figures(ctx.every());
       const out = [el("h2", {}, "Is every file on two drives?"), el("p", { class: "soft" }, "This is about files that you couldn’t simply download again. The others need no backup.")];
       if (f.missing) {
-        out.push(el("p", {}, `${nf.format(f.missing)} of ${nf.format(f.files)} files are on one drive only. If it broke, they would be lost. A second copy of them takes ${bytes(f.room)}.`));
+        out.push(el("p", {}, `${nf.format(f.missing)} of ${nf.format(f.files)} files are on one drive only. If it broke, they would be lost. A second copy of them takes ${bytes(f.room)}.${fits()}`));
       } else if (f.files) out.push(el("p", {}, "Yes, as far as the listed folders show."));
       if (f.likely) out.push(el("p", {}, `${files(f.likely)} ${f.likely === 1 ? "has its" : "have their"} second copy in ${list(info.clouds)}, found by name and size only. That is likely, not proven.`));
       const notes = [];
       if (info.spare) notes.push(`${nf.format(info.spare)} more ${info.spare === 1 ? "copy lies" : "copies lie"} on a drive that has the file already. They don’t help if that drive breaks, so they are not drawn.`);
       for (const [a, b] of info.unsure) notes.push(`organize-me can’t tell whether ${a} and ${b} are one disk, so it counts them as one.`);
-      if (f.missing && !drivesIn(BACKUP).includes(info.second)) notes.push("How much room your drives have left was not checked.");
+      if (f.missing) {
+        const unknown = targets().filter((d) => d !== info.second && !info.rooms.some((r) => r.name === d));
+        if (unknown.length) notes.push(`How much room is left on ${list(unknown)} isn’t known here.`);
+      }
+      if (info.full.length) notes.push(`The missing copies need more room than is free on ${list(info.full)}, so another drive is suggested for them.`);
       out.push(el("section", {}, el("h3", {}, "The curated selection"), el("p", {}, "Finished work with a lot behind it, and what was published, praised or set apart. Click a file to see why it was picked, then keep it or take it out. You can add any file or folder from the originals.")));
       if (notes.length) out.push(el("section", {}, el("h3", {}, "Good to know"), ...notes.map((n) => el("p", {}, n))));
       out.push(el("p", { class: "soft" }, "Each frame is filled to its own scale, and the selection goes by the number of files. So compare the numbers above them, not the frames."));
@@ -474,6 +537,6 @@ const Keeping = (() => {
     };
   }
 
-  return { rowsOf, tally, squash, kindOf, start };
+  return { rowsOf, roomsOf, tally, squash, kindOf, start };
 })();
 if (typeof module !== "undefined") module.exports = Keeping;

@@ -179,3 +179,9 @@ test("a step can divide only the groups that hold too many of the last facet", (
   assert.deepEqual(shape(E.group(all, path(9), "files")), [["Ada", [["a"], ["b"], ["c"]]], ["Bo", [["d"]]]]);
   assert.deepEqual(shape(E.group(all, path(0), "files"))[1], ["Bo", [["2020", [["d"]]], ["2021", [["d"]]]]]);
 });
+
+test("a map of every copy says how many different contents there are, and what one of each takes", () => {
+  const d = { n: 6, sets: Uint32Array.from([0, 1, 1, 1, 2, 2]), size: Float64Array.from([5, 10, 10, 10, 7, 0]) }; // the last is a second name, which takes no space
+  assert.deepEqual(E.contents(d, new Uint8Array(6).fill(1)), { files: 6, bytes: 42, contents: 3, once: 22 });
+  assert.deepEqual(E.contents(d, Uint8Array.from([0, 1, 0, 0, 0, 0])), { files: 1, bytes: 10, contents: 1, once: 10 });
+});

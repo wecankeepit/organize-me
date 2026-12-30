@@ -23,6 +23,12 @@ test("a box is gray only when nothing in it exists", () => {
   assert.deepEqual([[0, 0, 3], [1, 0, 9], [1, 5, 1], [0, 0, 0]].map(Keeping.kindOf), ["planned", "there", "likely", "there"]);
 });
 
+test("the room of a drive counts copies that exist by size and suggested ones in whole blocks", () => {
+  const rows = { n: 4, spots: [1, 1, 1, 2], states: [0, 2, 2, 2] };
+  const [disk] = Keeping.roomsOf(rows, [10, 5, 8, 100], [{ name: "Disk", total: 99, free: 50, block: 8 }], (v, planned) => (v === 1 ? "Disk" : null));
+  assert.deepEqual([disk.files, disk.coming], [10, 16]);
+});
+
 test("folders with one folder in them become one box", () => {
   const leaf = { v: 4, kids: [] };
   const root = { v: 1, kids: [{ v: 2, kids: [{ v: 3, kids: [leaf] }] }] };

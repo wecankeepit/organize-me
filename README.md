@@ -114,6 +114,19 @@ The maps get three more ways to group, from names, folders, dates and places alo
 A version is final when its name or folder says so, when it is the only one of its versions in a cloud drive, or when it is the PDF made from the last draft. A finished file whose name has nothing in common with its drafts is not linked to them.
 To see it with an invented writer's files, try [cloud.py](examples/invented/cloud.py).
 
+## How many times is it here?
+**Number of copies** groups your files by how often the same content is there: once, 2 times, 3 times and so on, whatever the files are called. Every copy is counted there and takes its room, so a file that is there 3 times fills 3 times its size.
+Each number is divided by how sure it is: compared by content, by name, size and date, or only likely, as with a Google Drive. A file is "surely" there once when no other file has its size, or when all of that size were compared. The others are shown as not compared yet, or as left uncompared where nothing would settle it: the other file is of another kind, or one of them can't be opened. Each has its color, those that aren't sure also a pattern, and a click on it above the map shows only those files.
+
+`run` compares files only where that costs little. This looks further, for copies of your own files that are small, have another ending, or lie under another name on another computer:
+
+```
+python3 -m organize_me copies --every --estimate --work /path/to/work       # how many files it would open, and how long that may take
+python3 -m organize_me copies --every --work /path/to/work                  # then maps
+```
+
+It opens only files that have the same size as another one, and reads at most 192 KB of each. For two computers, do it on both: `join` the list of the first on the second, `copies --every` and `pack` there, then `join` and `copies --every` on the first.
+
 ## Mine or theirs
 "Theirs" means that you could get the file again from somewhere else. The rules go first and give each file an answer, a reason and
 a confidence. For the rest:
@@ -170,9 +183,10 @@ The result is one file that other programs can read: [INVENTORY.md](INVENTORY.md
 - The list of published files has been tried with an invented list only, not with the real download.
 - "Choose folders" worked on one real Windows computer. It has not been tried on a real Mac yet.
 - On Windows, listing and sorting by names were tried on one real computer. Files with two names (hard links) are not recognised there and count as copies. Rules for a whole Mac were tried with made-up answers from the system only. A whole Linux computer was listed for real.
-- Files that are the same but have different names are found by opening them, so not between two computers.
+- Files that are the same but have different names are found by opening them. Between two computers that takes `copies --every` on both. It was tried on invented files only, and its times are guesses.
 - Tried on a real Google Drive, by names, sizes and dates. Files that others shared are not tried yet, and nothing promises that Google's list is complete. Other cloud accounts can be listed only as folders on a computer.
 - Which disk a folder lies on is asked from the computer once. That was tried on Linux only: for a Mac and for Windows with made-up answers. Where it can't be told, folders of one computer count as one drive, and the map says so.
+- The size and free space of drives are asked again each time a folder is listed or maps are made. That was tried on Linux only: for a Mac with made-up answers, for Windows not at all.
 - The signs for the curated selection were tried on invented files only.
 - Versions are linked by name. What is in the files is not compared for that.
 - A finished folder is not listed again by itself. `refresh FOLDER` compares that one folder with the disk: files that are gone leave the list, new ones come in, and labels, readings and marks of the others stay.
@@ -192,9 +206,12 @@ Copies count once unless you untick that. The steps for Claude are in [docs/face
 
 Two maps are always there, whoever you are:
 - **Where they are now:** every listed file in the folder where it lies today, on all your drives.
+  Each drive is drawn as large as it is, with its free space, so a box always shows its share of the whole drive. What is in use but not listed is a block of its own, and so is the room lost because
+  a file takes up whole blocks: on some drives a tiny file takes 1 MB or more. Volumes that share their free space, as on a Mac, are one drive. Look inside a drive to see only its files, or hide the free space with the switch.
+  The size of a cloud drive isn't known, so it is drawn as large as its files.
 - **Originals, backup and curated selection:** how it would look if every file of yours were on two drives, and your best work once more in a small selection. Copies that exist are colored. What is only suggested is gray with a dashed line,
   even the whole second drive if you have only one. A copy in Google Drive counts, but is shown as likely, because Google gives no fingerprint to prove it. A second folder on the same disk doesn't count: it would break together with the first.
-  Files that are generally downloadable get no backup and no place in the selection. The map only suggests: organize-me copies nothing.
+  Files that are generally downloadable get no backup and no place in the selection. The map only suggests: organize-me copies nothing. Below it, bars show the room on each drive and whether the suggested copies would fit; a drive without enough free space is not suggested.
 
 The selection holds what looks like the final product of a lot of work, or was published or praised. Names, folders, dates, versions and what was read give the signs, such as eight drafts over three years, or your own name as the author of a paper. A folder called "Portfolio" is one sign among several, and says little when hundreds of files lie in it. The selection stays small, at most 100 files that nobody asked for. Each file says why it was
 picked, and you can take it out or add others. `selection` lists the files with the most signs for Claude, who judges them; your own choices always win:

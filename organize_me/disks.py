@@ -38,16 +38,25 @@ def _whole(device):
     return {os.path.dirname(device) if os.path.exists(os.path.join(device, "partition")) else device}
 
 
-def _linux(path, sys_at="/sys", mountinfo="/proc/self/mountinfo"):
+def device_of(path, sys_at="/sys", mountinfo="/proc/self/mountinfo"):
+    """(the device under a folder in /sys, or None; the line on it in the list of what is mounted)."""
     number = os.stat(path).st_dev
     number = "%d:%d" % (os.major(number), os.minor(number))
+    line = next((x for x in _text(mountinfo).splitlines() if x.split(" ")[2:3] == [number] and x.partition(" - ")[2].count(" ")), "")
     device = os.path.join(sys_at, "dev", "block", number)
     if not os.path.exists(device):          # some file systems, such as btrfs, give a number of their own
-        source = next((b.split(" ")[1] for a, _, b in (line.partition(" - ") for line in _text(mountinfo).splitlines()) if a.split(" ")[2:3] == [number] and b.count(" ")), "")
+        source = line.partition(" - ")[2].split(" ")[1] if line else ""
         if not source.startswith("/dev/"):
-            return _server(source)
+            return None, line
         at = os.stat(source).st_rdev
         device = os.path.join(sys_at, "dev", "block", "%d:%d" % (os.major(at), os.minor(at)))
+    return device, line
+
+
+def _linux(path, sys_at="/sys", mountinfo="/proc/self/mountinfo"):
+    device, line = device_of(path, sys_at, mountinfo)
+    if not device:
+        return _server(line.partition(" - ")[2].split(" ")[1] if line else "")
     found = set()
     for disk in _whole(device):
         name = os.path.basename(disk)

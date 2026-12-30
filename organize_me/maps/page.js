@@ -10,7 +10,7 @@
     files: "A bigger box holds more files",
     keep: "A bigger box holds more files that are probably only yours, judged mostly from names and folders. Unsure ones count half. Copies outside the folders listed here aren't checked",
   };
-  const LEVELS = { when: ["year", "month"], kind: ["kind", "file type"] };
+  const LEVELS = { when: ["year", "month"], kind: ["kind", "file type"], times: ["number", "how sure"] };
   const HUES = { light: ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"], dark: ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#0aac23", "#9887ef", "#eb6263"] };
 
   /** Makes an element. Text is always set as text, because names of files can hold anything. */
@@ -95,10 +95,12 @@
   /** Text as the search compares it: without capitals or accents, however the computer stored them. */
   const plain = (s) => (/^[\x00-\x7f]*$/.test(s) ? s : s.normalize("NFKD").replace(/\p{M}/gu, "")).toLowerCase();
   const percent = (x) => (x > 0 && x < 0.01 ? "under 1%" : x < 1 && x > 0.99 ? "99%" : `${Math.round(x * 100)}%`);
-  const amount = (g) => (state.size === "files" ? files(g.files) : bytes(g.bytes));
+  const amount = (g) => (g.part ? bytes(g.bytes) : state.size === "files" ? files(g.files) : bytes(g.bytes));
 
-  const missing = (f) => (f.id === "when" ? "No date" : f.id === "work" ? "No other versions found" : f.id === "role" ? "Role not sure" : `No ${f.label.toLowerCase()} found`);
+  const missing = (f) => (f.id === "when" ? "No date" : f.id === "work" ? "No other versions found" : f.id === "role" ? "Role not sure" : f.id === "times" ? "Not counted" : `No ${f.label.toLowerCase()} found`);
   function label(g) {
+    if (g.drive) return g.drive.name;
+    if (g.part) return Space.PARTS[g.part];
     if (g.row != null) return ready() ? shownName(g.row) : "…";
     if (g.more) return `${nf.format(g.more.length)} more`;
     const f = data.facet[g.f];
@@ -107,10 +109,19 @@
   }
   function stepLabel(s) {
     const f = data.facet[s.f];
+    if (s.not && s.f === "where" && s.d === 1) {
+      const left = f.names.filter((n, v) => v && !f.parent[v] && !s.not.includes(v));
+      const drive = about.drives.find((d) => d.roots.length === left.length && d.roots.every((r) => left.includes(r)));
+      if (drive) return drive.name;
+    }
     if (s.not && s.f === "work" && s.not[0] === E.NONE && s.not.every((v) => !v || f.collected.has(v))) return "With other versions";
     if (s.not && s.f === "role") {
       const left = f.names.filter((n, v) => v && !s.not.includes(v) && !f.collected.has(v));
       if (left.length < 3) return left.join(" or ");
+    }
+    if (s.not && s.f === "times" && s.d === 2) {
+      const left = [...new Set(f.names.filter((n, v) => v && !s.not.includes(v) && about.copies[n]))];
+      if (left.length === 1) return left[0];
     }
     if (s.not) return s.not[0] === E.NONE ? `With a ${f.label.toLowerCase()}` : "Smaller groups";
     if (s.v === E.NONE) return missing(f);
@@ -124,7 +135,7 @@
 
   // ---------- state, kept in the page's address ----------
 
-  const state = { aside: false, covered: false, works: false, keeping: false, at: 0, map: -1, path: null, size: "size", zoom: [], theirs: true, once: true, find: "", names: "now" };
+  const state = { whole: true, aside: false, covered: false, works: false, keeping: false, at: 0, map: -1, path: null, size: "size", zoom: [], theirs: true, once: true, find: "", names: "now" };
 
   function address() {
     const p = new URLSearchParams();
@@ -203,8 +214,11 @@
    * today's folders shows them all, whatever the checkbox says.
    */
   const byFolder = (path) => !!path?.some((s) => s.f === "where");
+  /** A map of the number of copies counts them all too, or a file that is there three times would look like one. */
+  const byTimes = (path, zoom) => !!path?.some((s) => s.f === "times") || !!zoom?.some((s) => s.f === "times");
+  const everyCopy = (path, zoom) => byFolder(path) || byTimes(path, zoom);
   function filesFor(path, zoom = []) {
-    data.once = state.once && !byFolder(path);
+    data.once = state.once && !everyCopy(path, zoom);
     const inside = zoom.length ? E.rowsInside(data, zoom, every) : every;
     return data.once ? E.copiesOnce(data, inside, path ?? []) : inside;
   }
@@ -217,27 +231,44 @@
   const theirsValue = () => E.findValue(data.facet.whose, [about.downloadable]);
   const inBlock = (zoom) => zoom.some((s) => s.f === "whose" && s.v === theirsValue());
   let filtered = [];
-  let blockIs = null;
+  /**
+   * On the map of today's folders a drive is drawn as large as it is, with its free space. A search asks for files, and a look inside a drive too, so there it isn't.
+   */
+  const measured = about.drives.some((d) => d.total);
+  const wholeFits = (path, size, zoom) => measured && size === "size" && path?.[0]?.f === "where" && !zoom.length && !state.find.trim();
+  let listed = null;
+  function drivesAround(root, keep, fold) {
+    if (!listed) {
+      const on = Space.onDrive(data.facet.where, about.drives);
+      listed = about.drives.map(() => 0);
+      for (let i = 0; i < data.n; i++) listed[on[data.facet.where.code[i]]] += data.size[i];
+    }
+    return Space.wrap(data, root, keep, about.drives, listed, fold);
+  }
+  let blocks = [];
   const filter = () => {
     filtered = [];
-    blockIs = null;
+    blocks = [];
   };
   function use(path, zoom = []) {
     const all = inBlock(zoom) || (state.theirs && byFolder(path));
-    every = filtered[+all] ??= left(all);
+    every = all ? inScope() : byTimes(path, zoom) ? ownCopies() : (filtered[0] ??= left(false));
   }
+  /** The person's files with all copies of them, also those in a folder that the sorter called downloadable. */
+  const ownCopies = () => (filtered[2] ??= E.withCopies(data, (filtered[0] ??= left(false)), inScope()));
   /** For originals, backup and selection, which hold no downloadable file anyway: a copy counts there whatever the sorter said of its folder. */
   const inScope = () => (filtered[1] ??= left(true));
-  /** The files of the block, copies once: {files, bytes, rows}, or null when it is hidden. */
-  function block() {
+  /** The files of the block, copies once unless a map counts `each`: {files, bytes, rows}, or null when it is hidden. */
+  function block(each = false) {
     if (!state.theirs) return null;
+    let blockIs = blocks[+each];
     if (!blockIs) {
-      const keep = (filtered[1] ??= left(true)).slice();
+      const keep = inScope().slice();
       const own = new Set();
       for (let i = 0; i < data.n; i++) if (keep[i] && data.whose[i] !== THEIRS && data.sets[i]) own.add(data.sets[i]);
       for (let i = 0; i < data.n; i++) if (data.whose[i] !== THEIRS || own.has(data.sets[i])) keep[i] = 0;
-      const rows = E.copiesOnce(data, keep);
-      blockIs = { block: true, files: 0, bytes: 0, from: Infinity, to: -Infinity, kids: [], rows, f: null, v: E.NONE };
+      const rows = each ? keep : E.copiesOnce(data, keep);
+      blockIs = blocks[+each] = { block: true, each, files: 0, bytes: 0, from: Infinity, to: -Infinity, kids: [], rows, f: null, v: E.NONE };
       for (let i = 0; i < data.n; i++) {
         if (!rows[i]) continue;
         blockIs.files++;
@@ -256,7 +287,7 @@
   function trueShare(b, size) {
     if (ownIs?.of !== b) {
       ownIs = { of: b, files: 0, bytes: 0 };
-      const own = E.copiesOnce(data, (filtered[0] ??= left(false)));
+      const own = b.each ? ownCopies() : E.copiesOnce(data, (filtered[0] ??= left(false)));
       for (let i = 0; i < data.n; i++) if (own[i]) (ownIs.files++, (ownIs.bytes += data.size[i]));
     }
     const [x, y] = size === "files" ? [b.files, ownIs.files] : [b.bytes, ownIs.bytes];
@@ -264,11 +295,11 @@
   }
   const shareOf = (b, size) => Math.min(MOST, Math.max(0.05, trueShare(b, size)));
   /** Whether a map shows the block beside its groups: not inside a group, and not where the files lie in today's folders. */
-  const besides = (path, zoom, map) => (byFolder(path) || zoom.length > (map?.in?.length ?? 0) || inBlock(zoom) ? null : block()?.files ? block() : null);
-  const openBlock = () => go({ map: -1, path: [{ f: "where", d: 2 }], size: state.size, zoom: [{ f: "whose", v: theirsValue() }] });
+  const besides = (path, zoom, map) => (byFolder(path) || zoom.length > (map?.in?.length ?? 0) || inBlock(zoom) ? null : block(byTimes(path, zoom))?.files ? block(byTimes(path, zoom)) : null);
+  const openBlock = (b) => go({ map: -1, path: [b.each ? { f: "times", d: 1 } : { f: "where", d: 2 }], size: state.size, zoom: [{ f: "whose", v: theirsValue() }] });
   function blockBox(b, at, size) {
     const cut = trueShare(b, size) > MOST;
-    const node = el("div", { role: "button", tabindex: 0, class: "box block", title: "Click to look inside", "aria-label": `${about.downloadable}: ${files(b.files)}, ${bytes(b.bytes)}`, onclick: (e) => (e.stopPropagation(), openBlock()), onkeydown: (e) => e.key === "Enter" && (e.stopPropagation(), openBlock()) },
+    const node = el("div", { role: "button", tabindex: 0, class: "box block", title: "Click to look inside", "aria-label": `${about.downloadable}: ${files(b.files)}, ${bytes(b.bytes)}`, onclick: (e) => (e.stopPropagation(), openBlock(b)), onkeydown: (e) => e.key === "Enter" && (e.stopPropagation(), openBlock(b)) },
       el("b", {}, about.downloadable), el("i", {}, `${files(b.files)}, ${bytes(b.bytes)}`), cut ? el("i", {}, `Drawn small: ${percent(trueShare(b, size))} of all`) : null);
     node.style.cssText = `left:${at.x}px;top:${at.y}px;width:${at.w}px;height:${at.h}px`;
     return node;
@@ -320,6 +351,7 @@
     const parts = [`${files(n)}, ${bytes(size)}`];
     if (find) parts[0] += ` with “${find}”`;
     if (all > n) parts.push(`${nf.format(all - n)} more ${all - n === 1 ? "is a copy" : "are copies"}`);
+    if (byTimes(state.path, state.zoom)) parts.push(`Every copy is counted. They hold ${nf.format(E.contents(data, drawn).contents)} different contents`);
     const several = data.once ? E.inMoreBoxes(data, drawn) : 0;
     if (several) parts.push(moreBoxes(several));
     else if (state.once && byFolder(state.path) && all) parts.push("Every copy is shown, each in its own folder");
@@ -366,9 +398,46 @@
   function age(g) {
     const [from, to] = span();
     const at = to > from ? Math.min(1, Math.max(0, ((g.from + g.to) / 2 - from) / (to - from))) : 1;
+    return between(at);
+  }
+  function between(at) {
     const [old, late] = [rgb("#b6d5f8"), rgb(dark.matches ? "#2370cd" : "#1b64be")];
     return `#${old.map((c, i) => Math.round(c + (late[i] - c) * at).toString(16).padStart(2, "0")).join("")}`;
   }
+  /** How sure a number of copies is, always in the same colors: what was compared, what goes by names, what is only likely, and what is still open. */
+  const SURE = Object.keys(about.copies);
+  /**
+   * For each of the first six a hue and how strong it is. Chosen by trying all combinations: as they are drawn, light or dark, any two differ in lightness or hue for
+   * people with each kind of color blindness too. The three that aren't sure also have a pattern of their own.
+   */
+  const SURE_HUES = [[2, 0.58], [0, 0.19], [3, 0.19], [6, 0.58], [1, 0.58], [6, 0.34]];
+  const PATTERNS = ["", "", "maybe", "", "open-question", "left"];
+  const sureShade = (name, open) => {
+    const [at, strong] = SURE_HUES[SURE.indexOf(name)] ?? [null, 0.34];
+    return mix(at == null ? null : HUES[dark.matches ? "dark" : "light"][at], open ? Math.min(0.66, strong * 1.3) : strong);
+  };
+  const patternOf = (name) => PATTERNS[SURE.indexOf(name)] ?? "";
+  /** The part of a box that says how sure it is: the box itself or one around it. */
+  function sureAround(g) {
+    for (; g; g = g.up) if (g.f === "times" && !g.more && data.facet.times.parent[g.v]) return g;
+    return null;
+  }
+  /** How sure it is for a box of a map of copies, by name, or null where a box holds several. */
+  function sureOfBox({ g, top }) {
+    const f = data.facet.times;
+    if (g.row != null) return byTimes(state.path, state.zoom) ? f.names[f.code[g.row]] : null;
+    const sure = top.f === "times" ? sureAround(g) : null;
+    return sure && f.names[sure.v];
+  }
+  function often(g, top) {
+    const f = data.facet.times;
+    if (g !== top || g.kids.some((k) => k.f === "times")) return null;
+    // Without a level for how sure it is: the more copies, the darker.
+    ramp ??= f.names.map((_, v) => v).filter((v) => v && !f.parent[v] && f.parent.includes(v));
+    const at = ramp.indexOf(g.v);
+    return at < 0 ? null : between(ramp.length > 1 ? at / (ramp.length - 1) : 1);
+  }
+  let ramp = null;
   let whole = null;
   function span() {
     if (!whole) {
@@ -390,7 +459,8 @@
     }
     return !!allTheirs[g.v];
   }
-  const shade = (b) => isTheirs(b.g) ? mix(null, b.open ? 0.6 : 0.45) : mix(b.top.f === "when" && !b.top.more && b.top.v !== E.NONE ? age(b.top) : hue(b.top), b.open ? (b.depth === 1 ? 0.6 : 0.46) : 0.34);
+  const NOT_FILES = { free: 0.05, other: 0.3, lost: 0.2, hidden: 0.45 };
+  const shade = (b) => sureOfBox(b) ? sureShade(sureOfBox(b), b.open) : b.g.drive ? mix(null, 0.2) : b.g.part ? mix(null, NOT_FILES[b.g.part]) : isTheirs(b.g) ? mix(null, b.open ? 0.6 : 0.45) : mix(b.top.f === "times" ? often(b.g, b.top) : b.top.f === "when" && !b.top.more && b.top.v !== E.NONE ? age(b.top) : hue(b.top), b.open ? (b.depth === 1 ? 0.6 : 0.46) : 0.34);
 
   // ---------- the gallery ----------
 
@@ -422,6 +492,31 @@
     ...about.maps.map((m, i) => el("button", { "aria-current": i === state.map ? "page" : false, onclick: () => openMap(i) }, m.name)),
   ];
 
+  /** Lets each group know the one around it. */
+  const link = (g) => g.kids.forEach((k) => ((k.up = g), link(k)));
+
+  /** The patterns of page.css, on the small pictures of the maps. */
+  function hatch(c, pattern, b, ink) {
+    if (!pattern) return;
+    c.save();
+    c.beginPath();
+    c.rect(b.x, b.y, b.w, b.h);
+    c.clip();
+    c.globalAlpha = 0.22;
+    c.strokeStyle = c.fillStyle = ink;
+    if (pattern === "left") for (let y = b.y + 4; y < b.y + b.h; y += 8) for (let x = b.x + 4; x < b.x + b.w; x += 8) c.fillRect(x, y, 2, 2);
+    else {
+      const way = pattern === "maybe" ? 1 : -1;
+      c.beginPath();
+      for (let x = b.x - b.h; x < b.x + b.w + b.h; x += 9) {
+        c.moveTo(x, way > 0 ? b.y + b.h : b.y);
+        c.lineTo(x + b.h, way > 0 ? b.y : b.y + b.h);
+      }
+      c.stroke();
+    }
+    c.restore();
+  }
+
   function drawCard({ m, canvas, fit }) {
     use(m.path, m.in);
     if (m.keeping) return keeping.card(canvas, fit, inScope());
@@ -432,7 +527,11 @@
     canvas.height = h * scale;
     const base = filesFor(m.path, m.in);
     const groups = E.group(data, m.path, m.size, base);
-    const root = groups.kids.length ? E.fold(groups, 24, 0.004) : E.filesAsBoxes(data, groups, base, m.size, 60);
+    const whole = state.whole && groups.files && wholeFits(m.path, m.size, m.in ?? []);
+    const fold = (g) => E.fold(g, 24, 0.004);
+    const plain = groups.kids.length ? groups : E.filesAsBoxes(data, groups, m.times ? E.copiesOnce(data, base) : base, m.size, 60);
+    const root = whole ? drivesAround(plain, base, fold) : groups.kids.length ? fold(groups) : plain;
+    link(root);
     const c = canvas.getContext("2d");
     c.scale(scale, scale);
     c.textBaseline = "top";
@@ -441,9 +540,10 @@
     const beside = besides(m.path, m.in ?? [], m);
     const strip = beside ? Math.round(h * Math.max(0.08, shareOf(beside, m.size))) : 0;
     if (beside) paintBlock(c, beside, { x: 0, y: h - strip + 2, w, h: strip - 2 });
-    for (const b of E.layout(root, { x: 0, y: 0, w, h: h - strip }, { gap: 1.5, head: 15 })) {
+    for (const b of Space.skipDrives(E.layout(root, { x: 0, y: 0, w, h: h - strip }, { gap: 1.5, head: 15 }))) {
       c.fillStyle = shade(b);
       c.fillRect(b.x, b.y, b.w, b.h);
+      if (!b.open && sureOfBox(b)) hatch(c, patternOf(sureOfBox(b)), b, ink);
       if (b.open && !b.head) continue;
       const size = b.open ? 10.5 : 11;
       if (b.w < 34 || b.h < 15) continue;
@@ -455,7 +555,13 @@
     }
     if (!root.files) return void (fit.textContent = "No files match.");
     if (!groups.kids.length) return void (fit.textContent = `${files(root.files)}, all in one group.`);
+    if (m.times) {
+      const c = E.contents(data, base);
+      return void (fit.textContent = `${files(c.files)} hold ${nf.format(c.contents)} different contents. The repeats take ${bytes(c.bytes - c.once)}.`);
+    }
     const s = E.score(data, m.path, groups, base);
+    const [free, total] = ["free", "total"].map((k) => about.drives.reduce((a, d) => a + (d[k] ?? 0), 0));
+    if (whole) return void (fit.textContent = `${nf.format(s.boxes)} folders. ${bytes(free)} of ${bytes(total)} are free.`);
     const largest = `. The largest box holds ${percent(s.largest)}`;
     fit.textContent = m.now ? `${nf.format(s.boxes)} folders${largest}.` : `${percent(s.sorted)} of files sorted into ${nf.format(s.boxes)} ${s.boxes === 1 ? "box" : "boxes"}${largest}.`;
   }
@@ -475,8 +581,9 @@
     // With one level left, as many boxes as can show their names.
     const flat = whole.kids.length && whole.kids.every((k) => !k.kids.length);
     const fits = Math.floor(($("map").clientWidth * $("map").clientHeight) / 4600);
-    root = whole.kids.length ? (flat ? E.fold(whole, Math.max(40, Math.min(150, fits)), 0) : E.fold(whole)) : E.filesAsBoxes(data, whole, keep, state.size);
-    const link = (g) => g.kids.forEach((k) => ((k.up = g), link(k)));
+    const fold = (g) => (flat ? E.fold(g, Math.max(40, Math.min(150, fits)), 0) : E.fold(g));
+    const plain = whole.kids.length ? whole : E.filesAsBoxes(data, whole, byTimes(state.path, state.zoom) ? E.copiesOnce(data, keep) : keep, state.size);
+    root = state.whole && whole.files && wholeFits(state.path, state.size, state.zoom) ? drivesAround(plain, keep, fold) : whole.kids.length ? fold(whole) : plain;
     link(root);
     if (!whole.kids.length && !ready()) needShown().then(() => state.path && ready() && (drawBoxes(), drawCrumbs()));
     chosen = null;
@@ -485,10 +592,29 @@
     $("naming").replaceChildren(...(about.systems.length ? ["Names", ...[now, ...about.systems].map((s) => el("button", { "aria-pressed": String(state.names === s.id), title: s.says ?? "The names the files have today.", onclick: () => go({ names: s.id }) }, s.name))] : []));
     $("sizes").replaceChildren("Size", ...Object.entries(SIZES).map(([k, name]) => el("button", { "aria-pressed": String(state.size === k), title: SIZE_SAYS[k], onclick: () => go({ size: k }) }, name)));
     drawBoxes();
+    drawSure();
     drawPanel();
   }
 
-  const key = (g) => chain(g).map((x) => (x.row != null ? `r${x.row}` : x.more ? "more" : `${x.f}${x.v}${x.only ? "!" : ""}`)).join("/");
+  /** The colors of the map of copies with how many files each stands for, because a box of a few files is too small to be seen. A click opens only those. */
+  function drawSure() {
+    const at = $("sure");
+    at.hidden = !byTimes(state.path, state.zoom);
+    if (at.hidden) return;
+    const f = data.facet.times;
+    const counts = new Map();
+    for (let i = 0; i < data.n; i++) if (keep[i]) counts.set(f.names[f.code[i]], (counts.get(f.names[f.code[i]]) ?? 0) + 1);
+    at.replaceChildren(...SURE.filter((name) => counts.has(name)).map((name) => {
+      const others = f.names.map((_, v) => v).filter((v) => f.names[v] !== name && (!v || f.parent[v] || about.copies[f.names[v]]));
+      const mark = el("i", { class: patternOf(name) });
+      mark.style.backgroundColor = sureShade(name);
+      const step = { f: "times", d: 2, not: others };
+      const there = counts.size === 1;
+      return el("button", { title: about.copies[name], disabled: there, onclick: () => go({ zoom: [...state.zoom, step] }) }, mark, `${name}: ${files(counts.get(name))}`);
+    }));
+  }
+
+  const key = (g) => chain(g).map((x) => (x.row != null ? `r${x.row}` : x.more ? "more" : x.drive ? `d${x.drive.name}` : x.part ? x.part : `${x.f}${x.v}${x.only ? "!" : ""}`)).join("/");
 
   function drawBoxes() {
     const at = $("map");
@@ -496,7 +622,7 @@
     boxes = new Map();
     const beside = besides(state.path, state.zoom, about.maps[state.map]);
     const strip = beside ? Math.max(46, Math.round(at.clientHeight * shareOf(beside, state.size))) : 0;
-    const placed = E.layout(root, { x: 0, y: 0, w: at.clientWidth, h: at.clientHeight - strip });
+    const placed = Space.skipDrives(E.layout(root, { x: 0, y: 0, w: at.clientWidth, h: at.clientHeight - strip }));
     at.querySelector(".block")?.remove();
     if (!placed.length) {
       at.replaceChildren(el("p", { class: "empty" }, root.files ? "These files have no size under this measure. Choose another size above." : "No files match here."));
@@ -509,14 +635,14 @@
       old.delete(id);
       boxes.set(id, { node, b });
       node.dataset.id = id;
-      node.className = `box${b.open ? " open" : ""}${b.g === chosen ? " on" : ""}${b.g.v === E.NONE && !b.g.more && b.g.row == null ? " unsorted" : ""}`;
+      node.className = `box${b.open ? " open" : ""}${b.g === chosen ? " on" : ""}${b.g.drive ? " drive" : b.g.part ? ` ${b.g.part}` : b.g.v === E.NONE && !b.g.more && b.g.row == null ? " unsorted" : ""}${b.open || !sureOfBox(b) ? "" : ` ${patternOf(sureOfBox(b))}`}`;
       node.style.cssText = `left:${b.x}px;top:${b.y}px;width:${b.w}px;height:${b.h}px;background-color:${shade(b)}`;
       const name = label(b.g);
-      node.setAttribute("aria-label", `${chain(b.g).map(label).join(", ")}: ${files(b.g.files)}, ${bytes(b.g.bytes)}`);
+      node.setAttribute("aria-label", `${chain(b.g).map(label).join(", ")}: ${amounts(b.g)}`);
       node.tabIndex = b.w * b.h > 900 ? 0 : -1;
       // A narrow box shows a name only when it fits on one line, so that "2016" never breaks in two.
       const room = b.open ? b.head > 0 : b.w > 34 && b.h > 19 && (b.w > 74 || name.length * 8.6 + 10 < b.w);
-      node.replaceChildren(...(room ? [el("b", {}, name), ...(!b.open && b.h > 52 && b.w > 74 ? [el("i", {}, amount(b.g))] : [])] : []));
+      node.replaceChildren(...(room ? [el("b", {}, b.g.drive ? `${name}, ${roomOf(b.g.drive)}` : name), ...(!b.open && b.h > 52 && b.w > 74 ? [el("i", {}, amount(b.g))] : [])] : []));
     }
     for (const { node } of old.values()) node.remove();
     if (beside) at.append(blockBox(beside, { x: 1, y: at.clientHeight - strip + 1, w: at.clientWidth - 2, h: strip - 2 }, state.size));
@@ -527,6 +653,9 @@
     });
   }
 
+  const dayName = (d) => new Date(`${d}T00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", day: "numeric", month: "long", year: "numeric" });
+  const roomOf = (d) => (d.total ? `${bytes(d.free)} free of ${bytes(d.total)}` : "size not known");
+  const amounts = (g) => (g.part ? bytes(g.bytes) : `${files(g.files)}, ${bytes(g.bytes)}${g.drive ? `, ${roomOf(g.drive)}` : ""}`);
   const boxAt = (e) => boxes.get(e.target.closest?.(".box")?.dataset.id)?.b.g;
   const canOpen = (g) => g.row == null && g.files > 1;
   const inside = (g) => go({ zoom: [...state.zoom, ...chain(g).map(E.stepFor)] });
@@ -556,7 +685,7 @@
     const tip = $("tip");
     tip.hidden = !g;
     if (!g) return;
-    tip.replaceChildren(el("b", {}, chain(g).map(label).join(" › ")), `${files(g.files)}, ${bytes(g.bytes)}, ${years(g)}`);
+    tip.replaceChildren(el("b", {}, chain(g).map(label).join(" › ")), `${amounts(g)}${g.part ? "" : `, ${years(g)}`}`);
     tip.style.left = `${Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8)}px`;
     tip.style.top = `${e.clientY + 18 + tip.offsetHeight > innerHeight ? e.clientY - tip.offsetHeight - 10 : e.clientY + 18}px`;
   });
@@ -757,12 +886,17 @@
     const turn = ++panels;
     const g = chosen ?? root;
     const panel = $("panel");
+    if (g.part) return panel.replaceChildren(el("div", {}, el("h2", {}, label(g)), el("p", { class: "soft" }, `${bytes(g.bytes)} of ${g.of.name}`)), el("p", {}, Space.says(g.part, g.of, bytes)), aboutRoom(g.of));
     const rows = chosen ? (g.row != null ? null : E.rowsInside(data, chain(g).map(E.stepFor), keep)) : keep;
     const title = chosen ? chain(g).map(label).join(" › ") : state.zoom.length ? state.zoom.map(stepLabel).join(" › ") : "Everything";
     const parts = [el("div", {}, el("h2", {}, title), el("p", { class: "soft" }, `${files(g.files)}, ${bytes(g.bytes)}, ${years(g)}`))];
     const several = rows && data.once && g.kids.length ? E.inMoreBoxes(data, rows) : 0;
     if (several) parts.push(el("p", { class: "soft" }, `${moreBoxes(several)}.`));
+    if (rows && byTimes(state.path, state.zoom)) parts.push(...aboutTimes(g, rows));
     if (!chosen) parts.push(el("p", { class: "soft" }, "Click a box to see what it holds. Double-click it to look inside."));
+    if (g.drive) parts.push(aboutRoom(g.drive));
+    else if (!chosen && root.kids.some((k) => k.drive)) parts.push(el("p", { class: "soft" }, "Each drive is drawn as large as it is. To see only the files, untick “Show whole drives”, or look at one drive:"),
+      el("ul", {}, ...root.kids.map((k) => el("li", {}, el("span", {}, `${label(k)}, ${roomOf(k.drive)}`), k.files ? el("button", { onclick: () => go({ zoom: [k.step] }) }, "Only its files") : null))));
     if (g.row != null) {
       const v = data.facet.where.code[g.row];
       const copies = data.copies[g.row];
@@ -774,7 +908,7 @@
         const one = new Uint8Array(data.n);
         one[g.row] = 1;
         const places = E.foldersOf(data, E.withCopies(data, one, new Uint8Array(data.n).fill(1)), 20);
-        parts.push(el("section", {}, el("h3", {}, `Its ${nf.format(copies)} copies are in`), folderList(places)));
+        parts.push(el("section", {}, el("h3", {}, `Its ${nf.format(copies)} copies are in`), folderList(places), sureOf(g.row)));
       }
       await needNames();
       const versions = await aboutVersions(g.row);
@@ -813,10 +947,38 @@
     panel.scrollTop = 0;
     await (about.systems.length ? needAllNames() : needNames());
     if (turn !== panels) return;
-    const counted = data.once ? E.copiesOnce(data, rows) : rows;
+    const counted = data.once || byTimes(state.path, state.zoom) ? E.copiesOnce(data, rows) : rows;
     panel.append(...compareNames(sample(counted, 4)));
-    list.replaceChildren(...E.largestFiles(data, counted, 12).map((i) => el("li", { title: shownPath(data.facet.where.code[i]) }, el("span", {}, shownName(i)), el("small", {}, bytes(data.size[i])))));
+    list.replaceChildren(...E.largestFiles(data, counted, 12).map((i) => el("li", { title: shownPath(data.facet.where.code[i]) }, el("span", {}, shownName(i)), el("small", {}, byTimes(state.path, state.zoom) && data.copies[i] > 1 ? `${nf.format(data.copies[i])} × ${bytes(data.size[i])}` : bytes(data.size[i])))));
   }
+
+  /** How the room of a drive is used, and when that was measured. */
+  function aboutRoom(d) {
+    if (!d.total) return el("p", { class: "soft" }, "How large this drive is isn’t known here, so it is drawn only as large as its files.");
+    const line = (name, n) => (n > 0 ? el("li", {}, el("span", {}, name), el("small", {}, bytes(n))) : null);
+    return el("section", {}, el("h3", {}, `The ${bytes(d.total)} of ${d.name}`), el("ul", {}, line("Listed files", d.total - d.free - d.other - d.lost), line(Space.PARTS.lost, d.lost), line(Space.PARTS.other, d.other), line(Space.PARTS.free, d.free)),
+      el("p", { class: "soft" }, `Measured on ${dayName(d.day)}. Free space changes.${d.roots.length > 1 ? ` These share it: ${d.roots.join(", ")}.` : ""}`));
+  }
+
+  /** How many contents are in a group of the map of copies, and what speaks for it. */
+  function aboutTimes(g, rows) {
+    const f = data.facet.times;
+    const c = E.contents(data, rows);
+    const out = [];
+    if (c.files > c.contents) out.push(el("p", {}, `They hold ${nf.format(c.contents)} different ${c.contents === 1 ? "content" : "contents"}. One of each takes ${bytes(c.once)}, the repeats ${bytes(c.bytes - c.once)}. A repeat on another drive can be your backup.`));
+    // What the chosen box says of its files, or the zoom around it.
+    const said = new Set();
+    for (let i = 0; i < data.n; i++) if (rows[i]) said.add(f.names[f.code[i]]);
+    const some = [...said].filter((name) => about.copies[name]);
+    if (some.length === 1) out.push(el("p", { class: "soft" }, about.copies[some[0]]));
+    else if (some.length && !chosen) out.push(el("section", {}, el("h3", {}, "How sure it is"), el("dl", { class: "sure" }, ...Object.keys(about.copies).filter((k) => said.has(k)).flatMap((k) => [el("dt", {}, k), el("dd", {}, about.copies[k])]))));
+    return out;
+  }
+  const sureOf = (i) => {
+    const f = data.facet.times;
+    const says = f && about.copies[f.names[f.code[i]]];
+    return says ? el("p", { class: "soft" }, says) : null;
+  };
 
   /** The names of the works in a group, since its boxes can be too small to show them. */
   function worksIn(rows, title) {
@@ -934,6 +1096,7 @@
     hues: () => HUES[dark.matches ? "dark" : "light"],
     every: () => inScope(),
     block, blockBox, paintBlock, shareOf,
+    whole: () => state.whole, dayName,
     save: () => aside.save(),
     go: (at) => go({ keeping: true, at, map: state.map, path: null }),
   });
@@ -944,8 +1107,10 @@
     $("aside").hidden = !state.aside;
     const other = state.aside || state.covered || state.works;
     $("theirs").checked = state.theirs;
+    $("whole").checked = state.whole;
+    $("whole").parentElement.hidden = !measured || (state.path ? !wholeFits(state.path, state.size, state.zoom) : !!state.at);
     use(state.keeping ? null : state.path, state.zoom);
-    $("once").parentElement.hidden = state.keeping || byFolder(state.path); // today's folders show every copy
+    $("once").parentElement.hidden = state.keeping || everyCopy(state.path, state.zoom); // these show every copy
     $("keeping").hidden = !state.keeping;
     $("works").hidden = !state.works;
     $("find-work").hidden = !data.facet.work || other;
@@ -977,14 +1142,22 @@
       show();
     }, 250);
   });
-  $("theirs").addEventListener("change", () => {
-    state.theirs = $("theirs").checked;
+  function remember(what, yes) {
     try {
-      localStorage.setItem(`organize-me hides ${about.aside.inventory}`, state.theirs ? "" : "yes");
+      localStorage.setItem(`organize-me ${what} ${about.aside.inventory}`, yes ? "yes" : "");
     } catch {
       // the switch then holds until the page is closed
     }
+  }
+  $("theirs").addEventListener("change", () => {
+    state.theirs = $("theirs").checked;
+    remember("hides", !state.theirs);
     filter();
+    show();
+  });
+  $("whole").addEventListener("change", () => {
+    state.whole = $("whole").checked;
+    remember("without free space", !state.whole);
     show();
   });
   $("once").addEventListener("change", () => go({ once: $("once").checked }, true));
@@ -1014,6 +1187,7 @@
       await keeping?.load();
       try {
         state.theirs = localStorage.getItem(`organize-me hides ${about.aside.inventory}`) !== "yes";
+        state.whole = localStorage.getItem(`organize-me without free space ${about.aside.inventory}`) !== "yes";
       } catch {
         state.theirs = true;
       }

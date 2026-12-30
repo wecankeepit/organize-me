@@ -108,6 +108,9 @@ that they can drag the groupings into another order, and that **Names** shows th
 Two maps are there for everyone: **Where they are now**, and **Originals, backup and curated selection**. For the second, say how many files are on one drive only, that gray boxes don't exist yet, and that organize-me copies nothing itself.
 Copies in Google Drive are shown as likely, because only name and size speak for them. If the page says that it couldn't tell whether two folders lie on one disk, say so: it counts them as one, so it may show too little backup. The selection is a suggestion with reasons: ask what is missing from it.
 
+On **Where they are now**, each drive is as large as it really is: its free space is white, and hatched blocks are what is in use without being on the list, or lost to whole blocks. Say which part of each drive the listed files are, and that a look inside a drive, or the switch
+**Show whole drives, with free space**, leaves only the files. A large "In use, but not listed here" is normal on a computer's own drive, and elsewhere a hint that folders are missing. The numbers are from the day when the maps were made. For lists from before, `maps` adds them if the drive is connected.
+
 **Finished and in progress** shows which files are final and which drafts lie behind them, when the program found any. Say that this goes by names and places, and ask what is wrong there. To look for one text or talk, **Find a piece of work by name** above the maps lists all works with their final versions and drafts. Files with only one version, and things the person collected, are not in that list.
 
 Then say how much is generally downloadable, that every map shows it as one block which the switch **Show generally downloadable files** hides everywhere, and that the link above the maps shows what and why. Most of a computer is such files, so the person
@@ -140,7 +143,7 @@ Ask: **which map feels most like your life, which names would you want, and what
 `answer --by person`, and make the maps again. When the copies have been compared, make them once more.
 
 ## Many folders, one collection
-Everything the person links goes on the same maps, whichever folder, drive or computer it is on. Copies among them count once, except on **Where they are now**, which shows every copy in its folder.
+Everything the person links goes on the same maps, whichever folder, drive or computer it is on. Copies among them count once, except on **Where they are now**, which shows every copy in its folder, and on **Number of copies**. If the person wonders about files shown there as not compared yet, run `copies --every --estimate`, tell them the time it gives, and leave out `--estimate` if they agree.
 
 The Claude app doesn't accept a home folder, the top level of a disk, or the folders that hold Claude's own files. Keep to that: list only folders that the person linked, and don't
 reach the rest with a command instead. You can't link folders for them. So tell them, in your own words:

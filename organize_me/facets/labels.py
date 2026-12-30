@@ -47,6 +47,7 @@ class Labelled:
         self.sets = array("I")
         self.rank = array("H")
         self.second = array("B")      # 1: another name of a file that is here already, on the same disk
+        self.drives = []              # the drives under the listed folders with their room; space.py
         self.keeping = None           # originals, backup and curated selection
         self.names = []
         self.addresses = {}
@@ -211,9 +212,9 @@ def _share(members, columns, weak, refused):
                 column[i] = best
 
 
-def _versions(out, db, found):
+def _versions(out, db, found, work):
     """The role of each file, the work it is a version of, and the places that have a copy of it."""
-    from .. import cloud, keeping, versions          # it uses the facets, so it can't be loaded before them
+    from .. import closed, cloud, keeping, repeats, space, versions          # it uses the facets, so it can't be loaded before them
     computers = dict(db.execute("SELECT id, computer FROM roots").fetchall())
     listed = {r[0] for r in db.execute("SELECT root_id FROM joined WHERE source LIKE ?", (cloud.SOURCE + "%",))} if several.has(db, "joined") else ()
     clouds, on = {name: computers[id] for id, (name, _, _) in found.items() if id in listed}, {name: computers[id] for id, (name, _, _) in found.items()}
@@ -223,9 +224,11 @@ def _versions(out, db, found):
     likely = {r[0] for r in db.execute("SELECT file_id FROM copies WHERE evidence = 'likely'")}
     for id in listed:
         likely.update(r[0] for r in db.execute("SELECT f.id FROM files f JOIN dirs d ON d.id = f.dir_id JOIN copies c ON c.file_id = f.id WHERE d.root_id = ?", (id,)))
+    repeats.apply(out, db, likely, closed.Rules(db, work).folders(), listed)
     known = {found[r[0]][0]: r[1] for r in db.execute("SELECT root_id, disk FROM disks") if r[0] in found} if several.has(db, "disks") else {}
     picks = {r[0]: tuple(r)[1:] for r in db.execute("SELECT f.id, p.answer, p.who, p.reason FROM picks p JOIN dirs d ON d.root_id = p.root_id AND d.path = p.folder JOIN files f ON f.dir_id = d.id AND f.name = p.name")} if several.has(db, "picks") else {}
-    return lambda: keeping.apply(out, clouds, on, known, likely, picks)
+    out.drives = space.drives(db, found)
+    return lambda: keeping.apply(out, clouds, on, known, likely, picks, out.drives)
 
 
 def label_inventory(path, facets):
@@ -250,7 +253,7 @@ def label_inventory(path, facets):
         if known or camera.days:
             told = {r[0] for r in db.execute("SELECT s.file_id FROM sorted s JOIN reasons n ON n.id = s.reason_id WHERE n.rule = 'person'")}
             facts.apply(out, known, facets, told, camera)
-        lay_out = _versions(out, db, found)
+        lay_out = _versions(out, db, found, work)
         aside.apply(out, db, roots, work)           # it may put more files on the maps
         lay_out()
         return out

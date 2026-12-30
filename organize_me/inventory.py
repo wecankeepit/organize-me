@@ -135,8 +135,19 @@ CREATE TABLE IF NOT EXISTS brought (file_id INTEGER PRIMARY KEY REFERENCES files
 -- Folders closed in an earlier list of this computer, by their real paths; closed.py explains it.
 CREATE TABLE IF NOT EXISTS shut (path TEXT PRIMARY KEY) WITHOUT ROWID;
 
--- What the person said about places that aren't linked; covered.py explains it.
 CREATE TABLE IF NOT EXISTS disks (root_id INTEGER PRIMARY KEY REFERENCES roots(id), disk TEXT NOT NULL);     -- what the disk under it says of itself; see disks.py
+-- The room of the drive that a listed folder lies on, in bytes; space.py explains it.
+CREATE TABLE IF NOT EXISTS room (
+  root_id INTEGER PRIMARY KEY REFERENCES roots(id),
+  pool TEXT NOT NULL,             -- the same text: folders that share one free space
+  kind TEXT NOT NULL,             -- the file system, such as exfat
+  total INTEGER NOT NULL,
+  free INTEGER NOT NULL,
+  block INTEGER NOT NULL,         -- a file takes up whole blocks of this size
+  listed INTEGER NOT NULL,        -- in the listed files of this folder
+  taken INTEGER NOT NULL,         -- what those take up in whole blocks
+  measured REAL NOT NULL          -- seconds since 1970, UTC
+);
 
 -- Files that Claude or the person put into the curated selection, or took out of it.
 CREATE TABLE IF NOT EXISTS picks (
@@ -149,6 +160,7 @@ CREATE TABLE IF NOT EXISTS picks (
   PRIMARY KEY (root_id, folder, name)
 ) WITHOUT ROWID;
 
+-- What the person said about places that aren't linked; covered.py explains it.
 CREATE TABLE IF NOT EXISTS places (
   computer TEXT NOT NULL,
   place TEXT NOT NULL,            -- in the person's words, or a folder

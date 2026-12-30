@@ -207,10 +207,10 @@ const Aside = (() => {
       for (const i of rows) code[i] = data.whose[i] === COLLECTED ? names.indexOf(KEPT_ALL) : data.whose[i] + 1;
       data.facet.whose = E.prepareFacet({ ...whose, names, parent, code });
     }
-    /** Each collection becomes one value in every facet but the folders, so that it is one box on every map. */
+    /** Each collection becomes one value in every facet but the folders and the number of copies, so that it is one box on every map. */
     function collect(boxes) {
       for (const f of about.facets) {
-        if (f.id === "where" || f.id === "whose") continue;
+        if (f.id === "where" || f.id === "whose" || f.id === "times") continue;
         const old = data.facet[f.id];
         const names = [...old.names];
         const parent = [...old.parent];

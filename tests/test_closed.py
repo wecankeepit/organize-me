@@ -47,7 +47,7 @@ class Closed(unittest.TestCase):
         touched = []
         if args[0] in ("run", "refresh"):
             self.listed.update(str(a) for a in args[1:2])
-        # A Mac is asked with "df" which disk a listed folder lies on. That opens nothing. Asking about any other place would still be noticed.
+        # A Mac is asked with "df" which disk a listed folder lies on, and for its free space. That opens nothing. Asking about any other place would still be noticed.
         disk = {"df -P " + folder for folder in self.listed}
         try:
             code, out = quietly(*args, "--work", work or self.work)
@@ -100,7 +100,7 @@ class Closed(unittest.TestCase):
         with mock.patch.object(disks.of, "__defaults__", ("darwin",)), mock.patch.object(disks.subprocess, "run", wraps=disks.subprocess.run) as asked:
             _, opened = self.go("run", self.home, "--pause", "none", "--names-only")
         self.assertEqual(opened, [])
-        self.assertEqual([c.args[0] for c in asked.call_args_list if c.args[0][0] == "df"], [("df", "-P", str(self.home))])
+        self.assertEqual({c.args[0] for c in asked.call_args_list if c.args[0][0] == "df"}, {("df", "-P", str(self.home))}, "once for the disk, and once more for its free space")
 
     def test_a_step_that_forgets_to_leave_them_out_is_refused(self):
         self._refused(False)

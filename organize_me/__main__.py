@@ -8,6 +8,7 @@
   python3 -m organize_me questions      what the rules could not sort, for Claude
   python3 -m organize_me answer FILE    save Claude's or the person's answers, one JSON line each, and sort again
   python3 -m organize_me marks [FILE]   take in what the person marked in the maps page, and sort again; without FILE, the newest one among the downloads
+  python3 -m organize_me copies --every     compare more files, so that the map of the number of copies misses fewer; --estimate first says what it takes
   python3 -m organize_me known get      download the public list of published files once, about 1 GB
   python3 -m organize_me known          look up a few files of each set-aside group in it, on this computer; stops at the gate
   python3 -m organize_me survey         what the files are about, for Claude to propose facets from
@@ -64,6 +65,8 @@ def parser():
     p.add_argument("--timezone", help="for the pause and for the day of each file, such as Europe/Lisbon; needed when the computer's clock is set to another zone; remembered")
     p.add_argument("--max-gb", type=float, help="the most the work folder may hold, 5 at first; remembered")
     p.add_argument("--names-only", action="store_true", help="for run: list and sort by names, folders, sizes and dates, and open no file; a later run goes on from there")
+    p.add_argument("--every", action="store_true", help="for copies: miss none of the person's files that are the same under another name, also small ones, with another ending, or on another computer whose list is here; opens more files")
+    p.add_argument("--estimate", action="store_true", help="for copies --every: only say how many files that would open, and how long it may take")
     p.add_argument("--closed-as", metavar="WORK", help="for run and scan: also keep closed what is closed in the list of this older work folder; those beside the new one are looked at anyway")
     p.add_argument("--minutes", type=float, help="stop by itself after this long")
     p.add_argument("--flat", action="store_true", help="for refresh: compare only what lies directly in the folder; folders in it that are listed already are not opened")
@@ -493,8 +496,8 @@ def main(argv=None):
             if a.do in ("run", "refresh"):
                 sorter.sort_files(job)
             if a.do in ("run", "refresh", "copies", "join", "cloud"):
-                read.find_copies(job, a.names_only)
-            if a.do in ("run", "refresh", "join", "cloud"):
+                read.find_copies(job, a.names_only, a.do == "copies" and (a.every or a.estimate), a.do == "copies" and a.estimate)
+            if a.do in ("run", "refresh", "join", "cloud") or a.do == "copies" and a.every and not a.estimate:
                 sorter.sort_files(job)
             if job.missed:
                 raise work.Stopped("Everything else is done, but this is not reachable: %s. Connect the drive." % ", ".join(r["path"] for r in scan.own_roots(job.db) if r["id"] in job.missed))

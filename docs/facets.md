@@ -66,6 +66,9 @@ Three more appear when they find something: `role` (Final version, Latest versio
 name them. They come from names, folders, dates and places (`versions.py`), and up to three maps show them by themselves unless one of yours does. Look at **Finished and in progress** before the person does. Between the role and the work it groups by one of your facets when that sorts at least 60% of those files into 4 to 40 values, else by year. A group with more than 40 works is divided again, by the next best facet and then by year. Files without other versions are left out there; **Only in a backup or an archive** shows those that are kept nowhere else. To correct a role, add a
 facet with the id `role` and give its values rules: they win, and what the program found fills the rest.
 
+One more appears when any content is there more than once: `times` (Number of copies: once, 2 times, 3 times …, and with `times:2` also how sure that is). The page has a map of it by itself unless one of yours names it. A map with `times` in its path
+always counts every copy, so its boxes add up to more than on the other maps.
+
 Four facets are always there: `when` (year, then month), `kind` (then file type), `whose`, and `where` (the folders as they are today).
 The date is the earlier of the modified date and a date in the file's or folder's name, because copying often resets the first. A folder's month counts, but its day only when the files agree with it.
 
@@ -80,7 +83,7 @@ downloadable nothing, and copies share one count. It is a judgement, mostly from
 or with other people are not looked for. So a map's `says` must not claim that nobody else has the files, or that they can't be replaced. Write "probably only yours", and that copies outside the listed folders aren't checked.
 
 The page counts copies once unless the person unticks that: it shows the copy that is most theirs,
-outside backup folders, with the earliest date. Maps of today's folders always show every copy. The person can build any other map there.
+outside backup folders, with the earliest date. Maps of today's folders and of the number of copies always show every copy. The person can build any other map there.
 
 The page always begins with two maps of its own, so don't write them: "Where they are now", and "Originals, backup and curated selection". The second shows only files that aren't generally downloadable: the originals, a copy of each on another drive,
 and a small selection. Copies that don't exist are gray and dashed. On every map the generally downloadable files are one block that never takes more than a fifth of the room, and one switch hides it everywhere. In "Where they are now" they stay in their folders, in gray.

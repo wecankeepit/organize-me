@@ -10,7 +10,7 @@ import stat
 import time
 import unicodedata
 
-from . import clock, closed, cloud, disks, drives, inventory, naming, refresh
+from . import clock, closed, cloud, disks, drives, inventory, naming, refresh, space
 from .work import Refused, Stopped
 
 DATALESS = 0x40000000                         # macOS: the contents are only in the cloud
@@ -216,6 +216,7 @@ def scan(job, root, retry=False, list_folder=os.scandir):
     db.execute("UPDATE roots SET finished = ? WHERE id = ?", (time.time(), root["id"]))
     clock.keep(db)
     disks.keep(db)
+    space.keep(db, root["id"])
     db.commit()
     job.say("Listed %s files in %s." % (format(count, ","), root["label"]))
 

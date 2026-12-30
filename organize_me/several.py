@@ -12,7 +12,7 @@ import time
 import zipfile
 from pathlib import Path
 
-from . import clock, closed, disks, inventory, marks
+from . import clock, closed, disks, inventory, marks, space
 from .facets.facts import FILE_NAME as READINGS
 from .work import Refused, folder_size
 
@@ -33,6 +33,7 @@ def pack(job):
         raise Refused("Not everything has been listed yet: %s. Run `run` again first, so that no files are missing from the maps." % ", ".join(left))
     clock.keep(job.db)
     disks.keep(job.db)
+    space.keep(job.db)
     name = "list-of-%s.zip" % (re.sub(r"[^\w-]+", "-", (own or drives)[0]["computer"]).strip("-") or "computer")
     job.db.commit()
     job.uses_drive = False
@@ -124,7 +125,7 @@ def _take_in(job, path, facts, computer, who=None):
         drives = [dict(r, path=away[r["id"]]["path"], at=away[r["id"]]["source_root"], who=away[r["id"]]["source"])
                   for r in source.execute("SELECT * FROM roots ORDER BY id") if r["id"] in away and away[r["id"]]["source"].startswith(CLOUD)]
         who = who or (hashlib.sha256(("%r %s" % (roots[0]["started"], roots[0]["path"])).encode()).hexdigest()[:16] if roots else "")
-        tables = {t for t in ("proofs", "marks", "places", "clocks", "taken", "disks", "picks") if has(source, t)}
+        tables = {t for t in ("proofs", "marks", "places", "clocks", "taken", "disks", "room", "picks") if has(source, t)}
         mine = db.execute("SELECT 1 FROM roots").fetchone()
         if not roots + drives or mine and marks.identity(db) == marks.identity(source):
             raise Refused("That is the list of this work folder itself." if roots + drives else "That list is empty.")
@@ -231,6 +232,9 @@ def _one(job, r, who, computer, tables, facts):
     db.execute("DELETE FROM main.disks WHERE root_id = ?", (root,))
     if "disks" in tables:
         db.execute("INSERT INTO main.disks SELECT ?, disk FROM other.disks WHERE root_id = ?", (root, r["id"]))
+    db.execute("DELETE FROM main.room WHERE root_id = ?", (root,))
+    if "room" in tables:
+        db.execute("INSERT INTO main.room SELECT ?, pool, kind, total, free, block, listed, taken, measured FROM other.room WHERE root_id = ?", (root, r["id"]))
     if "picks" in tables:
         db.execute("INSERT OR IGNORE INTO main.picks SELECT ?, folder, name, answer, who, reason FROM other.picks WHERE root_id = ?", (root, r["id"]))
     if "taken" in tables:

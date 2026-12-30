@@ -135,6 +135,23 @@ const Engine = (() => {
     return n;
   }
 
+  /** How many different contents the kept files hold, and what one copy of each takes: {files, bytes, contents, once}. */
+  function contents(data, keep) {
+    const sizes = new Map();
+    const out = { files: 0, bytes: 0, contents: 0, once: 0 };
+    for (let i = 0; i < data.n; i++) {
+      if (!keep[i]) continue;
+      const set = data.sets[i];
+      out.files++;
+      out.bytes += data.size[i];
+      if (set) sizes.set(set, Math.max(sizes.get(set) ?? 0, data.size[i]));
+      else (out.contents++, (out.once += data.size[i]));
+    }
+    out.contents += sizes.size;
+    for (const size of sizes.values()) out.once += size;
+    return out;
+  }
+
   /** The kept files and every copy of them, among the files in `all`. */
   function withCopies(data, keep, all) {
     const sets = new Set();
@@ -406,6 +423,7 @@ const Engine = (() => {
 
   /** The zoom step that keeps exactly a group's files, inside the group above it. */
   function stepFor(g) {
+    if (g.step) return g.step;
     if (g.more) return { f: g.f, d: g.d, not: g.shown.map((k) => k.v) };
     return g.only || g.v === NONE ? { f: g.f, v: g.v, only: true } : { f: g.f, v: g.v };
   }
@@ -549,6 +567,6 @@ const Engine = (() => {
     return out;
   }
 
-  return { NONE, NO_DAY, MEASURES, KEEP_WEIGHT, prepareFacet, atDepth, valuePath, findValue, rowsInside, copiesOnce, inMoreBoxes, withCopies, sharedValue, sameValue, group, largestFiles, filesAsBoxes, fold, stepFor, score, foldersOf, squarify, layout };
+  return { NONE, NO_DAY, MEASURES, KEEP_WEIGHT, prepareFacet, atDepth, valuePath, findValue, rowsInside, copiesOnce, inMoreBoxes, contents, withCopies, sharedValue, sameValue, group, largestFiles, filesAsBoxes, fold, stepFor, score, foldersOf, squarify, layout };
 })();
 if (typeof module !== "undefined") module.exports = Engine;

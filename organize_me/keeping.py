@@ -87,10 +87,46 @@ def _contents(labelled):
     yield from (rows for rows in of_set.values() if any(labelled.whose[i] != THEIRS for i in rows))
 
 
-def apply(labelled, clouds, computers, known, likely=(), picks=None):
+def _rooms(on, drives):
+    """{drive: its volumes with known room}. A drive here is a disk that breaks as a whole, so it can have several volumes, each with free space of its own."""
+    out = {}
+    for one in drives:
+        name = next((on[r] for r in one["roots"] if r in on), None)
+        if name and "total" in one:
+            out.setdefault(name, []).append(one)
+    return out
+
+
+def _targets(everywhere, missing, listed, rooms, clouds):
+    """
+    Where the missing copies of each drive would go: the disk that already holds most backups, else a cloud drive that holds as much already, else a disk that isn't there yet.
+    A disk whose free space is known has to have enough of it. `missing` has the sizes of the files, `everywhere` the drives, best first. Returns ({drive: target}, drives that were too full).
+    """
+    left = {d: max((r["free"], r["block"]) for r in some) for d, some in rooms.items()}
+    target, full = {}, []
+    for d in sorted(everywhere, key=lambda d: -sum(missing.get(d, ()))):
+        sizes = missing.get(d, ())
+        for o in everywhere:
+            if o == d or o in clouds and sum(sizes) > listed[o]:
+                continue
+            if o in left:
+                free, block = left[o]
+                need = sum(-(-int(s) // block) * block for s in sizes)
+                if need > free:
+                    full.append(o)
+                    continue
+                left[o] = free - need, block
+            target[d] = o
+            break
+        else:
+            target[d] = SECOND
+    return target, sorted({o for o in full if SECOND in target.values()})
+
+
+def apply(labelled, clouds, computers, known, likely=(), picks=None, drives=()):
     """
     Lays out the three sections in `labelled.keeping`. `clouds` and `computers` are as in versions.apply, `known` has what each folder's disk says of itself, `likely` the
-    numbers of files that were found to be copies by name and size alone, and `picks` the files that the person put into the selection or took out: {file number: "in" or "out"}.
+    numbers of files that were found to be copies by name and size alone, and `picks` the files that the person put into the selection or took out: {file number: "in" or "out"}. `drives` is what space.drives says of the room on them.
     """
     on, unsure = drives_of(labelled, clouds, computers, known)
     places = Places(labelled, clouds, computers, on)
@@ -145,15 +181,15 @@ def apply(labelled, clouds, computers, known, likely=(), picks=None):
         if chosen is not None:
             curated[drive(chosen)] = curated.get(drive(chosen), 0) + 1
     state_of = lambda i: LIKELY if labelled.ids[i] in likely else THERE  # noqa: E731
-    # Where missing copies would go: the disk that already holds most backups, else a cloud drive that holds as much already, else a disk that isn't there yet.
     everywhere = sorted({*held, *copies, *curated}, key=lambda d: (d in places.clouds, -copies.get(d, 0), -held.get(d, 0), d))
     missing, room = {}, {}
     for first, _, _, sure in found:
         if not sure:
-            missing[drive(first)] = missing.get(drive(first), 0) + labelled.size[first]
+            missing.setdefault(drive(first), array("d")).append(labelled.size[first])
     for i, size in enumerate(labelled.size):
         room[drive(i)] = room.get(drive(i), 0) + size
-    target = {d: next((o for o in everywhere if o != d and (o not in places.clouds or missing.get(d, 0) <= room[o])), SECOND) for d in everywhere}
+    rooms = _rooms(on, drives)
+    target, full = _targets(everywhere, missing, room, rooms, places.clouds)
     comes_from = {}
     for first, _, _, sure in found:
         if not sure:
@@ -182,6 +218,6 @@ def apply(labelled, clouds, computers, known, likely=(), picks=None):
             put(first, added if group[first] == ADDED else tree.child(at_home, group[first]), PLANNED)
     labelled.keeping = {"files": files, "spots": spots, "states": states, "safe": safe, "names": tree.facet.names, "parents": tree.facet.parents,
                         "sections": sections, "added": added, "home": home, "drives": sorted(held.keys() | copies.keys() | curated.keys()), "clouds": sorted(places.clouds), "second": SECOND, "waiting": WAITING,
-                        "spare": spare, "unsure": [list(p) for p in unsure], "picks": [[i, a[0]] for i, a in said.items() if a[1] == "person"],
+                        "spare": spare, "full": full, "rooms": [{"name": d, **{k: sum(r[k] for r in some) for k in ("total", "free")}, "block": max(some, key=lambda r: r["free"])["block"], "day": min(r["day"] for r in some)} for d, some in rooms.items()], "unsure": [list(p) for p in unsure], "picks": [[i, a[0]] for i, a in said.items() if a[1] == "person"],
                         "whys": whys, "ranked": [(points, i, group) for points, i, _, _ in ranked]}
     return labelled

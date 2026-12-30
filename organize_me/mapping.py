@@ -3,7 +3,7 @@
 import sys
 from pathlib import Path
 
-from . import chosen, disks, inventory
+from . import chosen, disks, inventory, space
 from .facets import labels, survey
 from .facets.rules import Facets, FacetsError
 from .maps import build, suggest
@@ -42,8 +42,9 @@ def run(command, folder, facets=None, title=None, note="", invented=False, after
         print(e, file=sys.stderr)
         return 1
     if command == "maps":
-        db = inventory.connect(where, write=True)       # lists from before the disks were noted
+        db = inventory.connect(where, write=True)       # lists from before the disks were noted; and free space changes
         disks.keep(db)
+        space.keep(db)
         db.close()
     labelled = labels.label_inventory(where, rules)
     if command == "selection":
