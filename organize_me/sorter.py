@@ -42,7 +42,10 @@ SOURCE_MARKS = {"license", "license.txt", "license.md", "copying", "readme", "re
                 "makefile", "configure", "cmakelists.txt", "pom.xml", "cargo.toml", "go.mod"}
 HINTS = {"downloads": "downloads", "download": "downloads", "my received files": "downloads",
          "itunes media": "music", "itunes music": "music", "music": "music", "my music": "music",
-         "movies": "films", "films": "films", "tv shows": "films", "tv": "films",
+         "musik": "music", "musique": "music", "m\u00fasica": "music", "musica": "music", "muziek": "music",
+         "t\u00e9l\u00e9chargements": "downloads", "descargas": "downloads", "transfer\u00eancias": "downloads", "scaricati": "downloads",
+         "bilder": "camera", "fotos": "camera", "im\u00e1genes": "camera", "imagens": "camera", "immagini": "camera", "afbeeldingen": "camera",
+         "movies": "films", "films": "films", "filme": "films", "tv shows": "films", "tv": "films",
          "books": "books", "ebooks": "books", "calibre library": "books",
          "dcim": "camera", "camera": "camera", "camera uploads": "camera", "my pictures": "camera"}
 BUNDLE_WORDS = {"photo": "photo library", "video": "film project", "design": "design project", "document": "document",
@@ -167,6 +170,8 @@ CHAT = re.compile(r"^(IMG|VID|AUD|PTT)-\d{8}-WA\d+|^WhatsApp |^signal-\d{4}", re
 SCREEN = re.compile(r"^(screen ?shot|screenshot|bildschirmfoto|captura)", re.I)
 SCAN = re.compile(r"^(scan|scanned|img_scan|scn|epson|slide)(?![a-z])", re.I)
 VOICE = re.compile(r"^(new )?recording|voice ?memo|^memo\b|interview", re.I)
+# "Movies" is where every Mac keeps the person's own videos too, so a clip or a cut in there is not a published film.
+OWN_VIDEO = re.compile(r"(?<![^\W_])(clips?|cut|rough|take|scene|footage|export|edit(ed)?|final|draft|test|trim(med)?|untitled|my|our)(?![^\W\d_])", re.I)
 RELEASE = re.compile(r"\b(2160p|1080p|720p|480p|x26[45]|h\.?26[45]|blu-?ray|b[rd]rip|web-?(dl|rip)|hdtv|dvdrip|xvid)\b|\bS\d\dE\d\d\b", re.I)
 PAPER = re.compile(r"^1-s2\.0-|^nihms[-\d]|^\d{4}\.\d{4,5}(v\d+)?\.pdf$|^10\.\d{4}|^s\d{5}-\d{3}", re.I)
 GENERAL = re.compile(r"\b(manual|user'?s? guide|quick ?start|data ?sheet|handbook|instructions|brochure|catalogue?|blank)\b", re.I)
@@ -175,8 +180,17 @@ PRIVATE = re.compile(
     r"(?<![a-z])(resume|r\u00e9sum\u00e9|cv|curriculum vitae|cover letter|invoices?|receipts?|statements?|bank|tax(es)?|1040|1099|w-?2|pay ?(slip|stub)|"
     r"lease|mortgage|deed|contract|will and|power of attorney|birth cert\w*|marriage cert\w*|passport|visa|permit|licen[cs]e scan|insurance|claim|"
     r"medical|medications?|prescription|lab results?|vet records?|diagnosis|letter (to|from)|budget|diary|journal entry|minutes|homework|"
-    r"boarding pass|itinerary|booking|tickets?|reservation|guest list|speech|thesis|essay|draft|my|our|family)(?![a-z])", re.I)
+    r"signed|quotation|payroll|timesheets?|boarding pass|itinerary|booking|tickets?|reservation|guest list|speech|thesis|essay|draft|my|our|family)(?![a-z])", re.I)
 PRIVATE_FOLDER = re.compile(r"(?<![a-z])(invoices?|receipts?|statements?|bank|tax(es)?|contracts?|payslips?|insurance|medical|homework|letters)(?![a-z])", re.I)
+# The same in German, French, Spanish, Portuguese, Italian and Dutch, for the papers that most people have.
+PRIVATE_ELSEWHERE = re.compile(
+    r"(?<!be)(?<!ver)rechnung|(?<!er)zeugnis|vertrag(?!smuster)|(?<!r\u00fcck)versicherung|kontoausz|(?<![a-z])("
+    r"steuer(?!ung|ger|el)|einkommens?steuer|lohn(abrechnung|zettel)|gehalts|krankenkasse|lebenslauf|bewerbung|(?<!new )(?<!old )testament|patientenverf|vollmacht|geburtsurkunde|protokoll|tagebuch|hausaufgabe|"
+    r"factur(?!al)|imp[o\u00f4]ts?(?![a-z])|avis d.imposition|relev[e\u00e9]s? d|bulletin de (paie|salaire)|contrat|assurance|bail(?![a-z])|quittance|ordonnance|lettre|devoirs|"
+    r"impuesto|declaraci[o\u00f3]n de la renta|n[o\u00f3]mina(?![a-z])|recibo|seguro(?![a-z])|curr[i\u00ed]culo?(?![a-z])|deberes|"
+    r"fatura|imposto(?![a-z])|extrac?to(?![a-z])|fattur|imposte(?![a-z])|busta paga|ricevut|bolletta|assicurazione|"
+    r"belasting|loonstrook|huurcontract|rekening|verzekering)", re.I)
+GENERAL_ELSEWHERE = re.compile(r"handbuch|anleitung|vorlage(?![a-z])|formular(?![a-z])|mode d.emploi|notice d|manuel d|manual de|instrucciones|instru[c\u00e7][o\u00f5]es|istruzioni|manuale|handleiding", re.I)
 SOFTWARE_TEXT = re.compile(r"^(readme|licen[cs]e|copying|changelog|changes|notice|authors|install|eula|release ?notes)\b", re.I)
 EDITABLE = {"doc", "docx", "docm", "odt", "rtf", "txt", "md", "pages", "wpd", "wps", "tex", "gdoc"}
 FROM_CAMERA_RAW = {"cr2", "cr3", "nef", "arw", "dng", "orf", "rw2", "raf", "srw", "pef", "heic", "heif"}
@@ -237,12 +251,14 @@ def judge(f, verdict, hints, notes=None):
         return says("theirs", 0.88, "book", "A published book.")
     if kind == "disk-image":
         return says("theirs", 0.7, "disk image", "A copy of a disc, most often a program.")
+    general = GENERAL.search(words) or GENERAL_ELSEWHERE.search(words)
     if ext == "pdf" and PAPER.search(name):
         return says("theirs", 0.92, "paper", "Named the way a journal names its articles.")
     papers = kind in ("document", "sheet", "slides", "archive") or ext in ("jpg", "jpeg", "png", "tif", "tiff")
-    if papers and PRIVATE.search(words) and not GENERAL.search(words):
+    if papers and (PRIVATE.search(words) or PRIVATE_ELSEWHERE.search(words)) and not general:
         return says("mine", 0.85, "private words", "Its name is about your own life.")
-    if papers and ext != "png" and PRIVATE_FOLDER.search(f["folder"].replace("_", " ")) and not GENERAL.search(words):
+    folder = f["folder"].replace("_", " ")         # of "Invoices/2021" the first part says it
+    if papers and ext != "png" and (PRIVATE_FOLDER.search(folder) or PRIVATE_ELSEWHERE.search(folder)) and not general:
         return says("mine", 0.75, "private folder", "Its folder is about your own life.")
     if notes and notes.get("downloaded"):
         hosts = notes.get("hosts") or []
@@ -252,7 +268,7 @@ def judge(f, verdict, hints, notes=None):
             return says("theirs", 0.75, "download mark", "Downloaded from %s." % hosts[-1])
     if SOFTWARE_TEXT.search(name) and kind in ("document", "other", "web"):
         return says("theirs", 0.65, "program text", "The kind of text that comes with a program.")
-    if ext == "pdf" and GENERAL.search(words):
+    if ext == "pdf" and general:
         return says("theirs", 0.8, "manual", "A manual or a form that was published.")
     if kind == "audio":
         if ext in ("amr", "caf", "opus") or (ext in ("wav", "aif", "aiff") and not TRACK.search(name)):
@@ -263,6 +279,8 @@ def judge(f, verdict, hints, notes=None):
     if "downloads" in hints:
         return says("unsure", 0.5, "downloads", "It is among downloads, and the name does not say more.")
     if kind == "video":
+        if "films" in hints and (ext == "mov" or OWN_VIDEO.search(words)):
+            return says("mine", 0.72, "own video", "It is in a folder of films, but named like a video that somebody made.")
         if "films" in hints:
             return says("theirs", 0.8, "film", "It is in a folder of films.")
         if ext in ("mkv", "flv", "rmvb"):
@@ -317,7 +335,8 @@ def sort_files(job, me=None, units=False):
     for d in db.execute("SELECT * FROM dirs ORDER BY id").fetchall():  # a folder's number is above its parent's
         folders.add(d)
         verdict, hints, told = folders.seen[d["id"]]
-        files = [dict(f, secret=f["secret"] or d["secret"], path_low=d["path"].lower(), folder=d["name"]) for f in db.execute(
+        named = next((p for p in reversed(d["path"].split("/")) if any(c.isalpha() for c in p)), d["name"])
+        files = [dict(f, secret=f["secret"] or d["secret"], path_low=d["path"].lower(), folder=named) for f in db.execute(
             "SELECT id, name, ext, kind, size, modified, secret, sidecar FROM files WHERE dir_id = ?", (d["id"],))]
         if not files:
             continue

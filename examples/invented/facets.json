@@ -77,11 +77,11 @@
     }
   ],
   "maps": [
-    {"name": "The people in it", "says": "Everyone gets a folder, with the moments you shared inside.", "path": ["person", "moment"], "size": "files"},
-    {"name": "Parts of a life", "says": "Pottery, library, writing, family, home and money, each with its own shelves.", "path": ["part-of-life:2", "when"], "size": "files"},
-    {"name": "Two homes and two journeys", "says": "Before and after the move to Lisbon, year by year.", "path": ["place", "when"], "size": "files"},
-    {"name": "Year by year", "says": "A diary: each year opens on what happened in it.", "path": ["when", "part-of-life"], "size": "files"},
-    {"name": "Moments", "says": "The events worth telling someone about.", "path": ["moment", "kind"], "size": "files"},
-    {"name": "What to save first", "says": "The bigger the box, the more files that are probably only yours. Copies outside these folders aren't checked.", "path": ["part-of-life", "person"], "size": "keep"}
+    {"name": "The people in it", "motto": "Everyone gets a shelf.", "says": "A folder for each person, with the moments you shared inside.", "path": ["person", "moment"], "only": "person", "size": "files"},
+    {"name": "Parts of a life", "motto": "Potter, librarian, writer, mother.", "says": "Pottery, library, writing, family, home and money, each with its own shelves.", "path": ["part-of-life:2", "when"], "size": "files"},
+    {"name": "Two homes and two journeys", "motto": "Before Lisbon, and after.", "says": "Where in the world each file is from, year by year.", "path": ["place", "when"], "size": "files"},
+    {"name": "Year by year", "motto": "Your files as a diary.", "says": "Each year opens on what happened in it.", "path": ["when", "part-of-life"], "size": "files"},
+    {"name": "Moments", "motto": "The days worth telling someone about.", "says": "Weddings, births, trips and moves, each with its photos and papers.", "path": ["moment", "kind"], "only": "moment", "size": "files"},
+    {"name": "What to save first", "motto": "If you could carry only one box out.", "says": "The bigger the box, the more files that are probably only yours. Copies outside these folders aren't checked.", "path": ["part-of-life", "person"], "size": "keep"}
   ]
 }

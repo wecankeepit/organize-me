@@ -1,0 +1,18 @@
+{
+  "facets": [
+    {"id": "client", "name": "Client", "asks": "Who is it for?", "values": [
+      {"name": "Abbott", "words": ["abbott"]}, {"name": "Brook Primary School", "words": ["brook primary"]}, {"name": "Carver and Lunn", "words": ["carver"]}, {"name": "Doyle", "words": ["doyle"]}, {"name": "Eastgate Cafe", "words": ["eastgate"]},
+      {"name": "Farah", "words": ["farah"]}, {"name": "Green Lane Surgery", "words": ["green lane"]}, {"name": "Hollin House", "words": ["hollin"]}, {"name": "Ito", "words": ["ito"]}, {"name": "Juniper Books", "words": ["juniper"]}]},
+    {"id": "job", "name": "Kind of job", "asks": "What did we make?", "values": [
+      {"name": "Kitchens", "words": ["kitchen"]}, {"name": "Staircases", "words": ["staircase"]}, {"name": "Shelving", "words": ["shelving"]}, {"name": "Windows", "words": ["windows"]}, {"name": "Reception desks", "words": ["reception desk"]}, {"name": "Shop fronts", "words": ["shop front"]}]},
+    {"id": "step", "name": "Step", "asks": "Which step of a job is it?", "values": [
+      {"name": "1 Quote", "words": ["quote"]}, {"name": "2 Draw", "words": ["drawings", "cad library"]}, {"name": "3 Make", "words": ["cutting list", "machines"]}, {"name": "4 Show", "folders": ["Website"], "words": ["photos"]}, {"name": "5 Get paid", "words": ["invoices out"]},
+      {"name": "Run the business", "words": ["bank statements", "invoices in", "timesheets", "vat and year end", "office"]}]}
+  ],
+  "maps": [
+    {"name": "Client files", "motto": "When the phone rings, open one folder.", "says": "Everything for one client together: quotes, drawings, photos and invoices, whichever computer they are on.", "path": ["client", "step"], "size": "files"},
+    {"name": "From quote to paid", "motto": "The path every job takes.", "says": "Files by the step of the work they belong to, then by year.", "path": ["step", "when"], "size": "files"},
+    {"name": "What we have built", "motto": "Show me the last staircase you made.", "says": "Past jobs by what was made, to find a drawing you can use again.", "path": ["job", "client"], "size": "files"},
+    {"name": "Year-end box", "motto": "What the accountant asks for.", "says": "Each year's papers in one place, by the step they come from.", "path": ["when", "step"], "size": "files"}
+  ]
+}

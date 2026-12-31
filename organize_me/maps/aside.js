@@ -552,7 +552,7 @@ const Aside = (() => {
 
     // ---------- saving ----------
 
-    const asFile = () => JSON.stringify({ format: "organize-me marks", inventory: info.inventory, made: new Date().toISOString(), marks: [...marks.values()], selection: ctx.selection?.() ?? [] }, null, 1);
+    const asFile = () => JSON.stringify({ format: "organize-me marks", inventory: info.inventory, made: new Date().toISOString(), marks: [...marks.values()], selection: ctx.selection?.() ?? [], homes: ctx.homes?.() ?? [] }, null, 1);
     function save() {
       const link = el("a", { href: URL.createObjectURL(new Blob([asFile()], { type: "application/json" })), download: "organize-me-marks.json" });
       document.body.append(link);

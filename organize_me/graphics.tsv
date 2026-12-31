@@ -1,0 +1,1254 @@
+# Graphics cards and chips since 2012: name, shading units, clock in MHz (the boost clock that the maker names). power.py reads it.
+# Taken from dbgpu 2025.12, https://github.com/painebenjamin/dbgpu, under this license:
+#
+# MIT License
+#
+# Copyright (c) 2024 Benjamin Paine
+#
+# Permission is hereby granted, free of charge, to any person obtaining a copy
+# of this software and associated documentation files (the "Software"), to deal
+# in the Software without restriction, including without limitation the rights
+# to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+# copies of the Software, and to permit persons to whom the Software is
+# furnished to do so, subject to the following conditions:
+#
+# The above copyright notice and this permission notice shall be included in all
+# copies or substantial portions of the Software.
+#
+# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+# OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+# SOFTWARE.
+a10 pcie	9216	1695
+a100 pcie 40gb	6912	1410
+a100 pcie 80gb	6912	1410
+a100x	6912	1440
+a10g	9216	1710
+a10m	7168	1635
+a16 pcie	1280	1755
+a2	1280	1770
+a2 pcie	1280	1770
+a30 pcie	3584	1440
+a30x	3584	1440
+a40 pcie	10752	1740
+aerobox gpu	896	985
+arc 130t mobile	896	2200
+arc 130v mobile	896	1850
+arc 140t mobile	1024	2350
+arc 140v mobile	1024	1950
+arc a310	768	1750
+arc a350	768	2000
+arc a350m	768	2200
+arc a370m	1024	2050
+arc a380	1024	2050
+arc a380m	1024	2000
+arc a530m	1536	1300
+arc a550m	2048	2050
+arc a570m	2048	1300
+arc a580	3072	2000
+arc a730m	3072	2050
+arc a750	3584	2400
+arc a770	4096	2400
+arc a770m	4096	2050
+arc b570	2304	2500
+arc b580	2560	2670
+arc graphics 112eu mobile	896	2200
+arc graphics 128eu mobile	1024	2250
+arc graphics 24eu	192	2000
+arc graphics 32eu	256	1950
+arc graphics 48eu mobile	384	1800
+arc graphics 64eu	512	1900
+arc graphics 64eu mobile	512	1750
+arc pro a30m	1024	2000
+arc pro a40	1024	1700
+arc pro a50	1024	2350
+arc pro a60	2048	2050
+arc pro a60m	2048	1300
+arc pro b50	2048	2600
+arc pro b60	2560	2400
+arctic sound 1t	6144	900
+arctic sound 2t	7680	900
+arctic sound-m	8192	900
+atari vcs 400 gpu	192	1201
+atari vcs 800 gpu	192	1201
+b200	18944	1965
+b300	18944	2032
+data center gpu flex 140	1024	1950
+data center gpu flex 170	4096	2050
+data center gpu max 1100	7168	1550
+data center gpu max 1350	14336	1550
+data center gpu max 1550	16384	1600
+data center gpu max subsystem	16384	1600
+drive a100 prod	6912	1260
+firepro a300	384	905
+firepro a320	384	955
+firepro d300	1280	850
+firepro d500	1536	725
+firepro d700	2048	850
+firepro m2000	480	500
+firepro m4000	512	675
+firepro m4100	384	670
+firepro m4150	384	715
+firepro m4170	384	900
+firepro m5100	640	775
+firepro m6000	640	800
+firepro m6100	896	1100
+firepro r5000	768	825
+firepro s10000	1792	950
+firepro s10000 passive	1792	950
+firepro s10000 passive 12gb	1792	950
+firepro s4000x	640	775
+firepro s7000	1280	950
+firepro s7100x	2048	725
+firepro s7150	2048	920
+firepro s9000	1792	900
+firepro s9010	1792	800
+firepro s9050	1792	900
+firepro s9100	2560	824
+firepro s9150	2816	900
+firepro s9170	2816	930
+firepro s9300 x2	4096	975
+firepro v3900	480	650
+firepro w2100	320	680
+firepro w4000	768	825
+firepro w4100	512	630
+firepro w4170m	384	900
+firepro w4190m	384	900
+firepro w4300	768	930
+firepro w5000	768	825
+firepro w5000 dvi	768	825
+firepro w5100	768	930
+firepro w5130m	512	925
+firepro w5170m	640	925
+firepro w600	512	750
+firepro w6150m	768	1075
+firepro w6170m	896	1100
+firepro w7000	1280	950
+firepro w7100	1792	920
+firepro w7170m	2048	723
+firepro w8000	1792	900
+firepro w8100	2560	824
+firepro w9000	2048	975
+firepro w9100	2816	930
+gb10	6144	2418
+geforce 620m	96	625
+geforce 705a	48	738
+geforce 705m	48	738
+geforce 720a	96	775
+geforce 800a	48	475
+geforce 800m	48	738
+geforce 805a	192	758
+geforce 810a	192	758
+geforce 820a	96	625
+geforce 825m	384	941
+geforce 830a	256	1150
+geforce 830m	256	1150
+geforce 840a	384	1124
+geforce 840m	384	1124
+geforce 845m	512	863
+geforce 910m	384	641
+geforce 920a	384	954
+geforce 920m	384	954
+geforce 920mx	256	993
+geforce 930a	384	941
+geforce 930mx	384	1020
+geforce 940a	384	1176
+geforce 940m	512	1098
+geforce 940mx	512	861
+geforce 945a	384	1189
+geforce 945m	640	1020
+geforce gt 1010	256	1468
+geforce gt 1010 ddr4	256	1380
+geforce gt 1030	384	1468
+geforce gt 1030 ddr4	384	1379
+geforce gt 1030 gk107	384	1058
+geforce gt 550m	144	475
+geforce gt 555m 2gb	144	675
+geforce gt 555m 3gb	144	590
+geforce gt 610	48	810
+geforce gt 610 pci	48	810
+geforce gt 610 pcie x1	48	810
+geforce gt 620	96	700
+geforce gt 620m	96	625
+geforce gt 625m	96	625
+geforce gt 630	96	810
+geforce gt 630m	96	625
+geforce gt 640	384	902
+geforce gt 640m	384	709
+geforce gt 640m mac edition	384	745
+geforce gt 645m	384	780
+geforce gt 650m	384	950
+geforce gt 650m mac edition	384	900
+geforce gt 710 pcie x1	192	954
+geforce gt 710m	96	775
+geforce gt 720a	96	775
+geforce gt 730a	384	758
+geforce gt 730m	384	758
+geforce gt 735m	384	628
+geforce gt 740	384	993
+geforce gt 740a	384	1033
+geforce gt 740m	384	1033
+geforce gt 745a	384	915
+geforce gt 745m	384	915
+geforce gt 750m	384	967
+geforce gt 750m mac edition	384	926
+geforce gt 755m	384	1020
+geforce gt 755m mac edition	384	1085
+geforce gtx 1050	640	1455
+geforce gtx 1050 3gb	768	1518
+geforce gtx 1050 max-q	640	1139
+geforce gtx 1050 mobile	640	1493
+geforce gtx 1050 mobile 3gb	768	1442
+geforce gtx 1050 ti	768	1392
+geforce gtx 1050 ti max-q	768	1291
+geforce gtx 1050 ti mobile	768	1620
+geforce gtx 1060 3gb	1152	1708
+geforce gtx 1060 3gb gp104	1152	1708
+geforce gtx 1060 5gb	1280	1709
+geforce gtx 1060 6gb	1280	1709
+geforce gtx 1060 6gb 9gbps	1280	1709
+geforce gtx 1060 6gb gddr5x	1280	1709
+geforce gtx 1060 6gb gp104	1280	1708
+geforce gtx 1060 max-q	1280	1480
+geforce gtx 1060 mobile	1280	1671
+geforce gtx 1070	1920	1683
+geforce gtx 1070 gddr5x	1920	1683
+geforce gtx 1070 max-q	2048	1379
+geforce gtx 1070 mobile	2048	1645
+geforce gtx 1070 ti	2432	1683
+geforce gtx 1080	2560	1733
+geforce gtx 1080 11gbps	2560	1733
+geforce gtx 1080 max-q	2560	1366
+geforce gtx 1080 mobile	2560	1734
+geforce gtx 1080 ti	3584	1582
+geforce gtx 1630	512	1785
+geforce gtx 1650	896	1665
+geforce gtx 1650 gddr6	896	1590
+geforce gtx 1650 max-q	1024	1245
+geforce gtx 1650 mobile	1024	1560
+geforce gtx 1650 super	1280	1725
+geforce gtx 1650 ti max-q	1024	1200
+geforce gtx 1650 ti mobile	1024	1485
+geforce gtx 1650 tu106	896	1590
+geforce gtx 1650 tu116	896	1590
+geforce gtx 1660	1408	1785
+geforce gtx 1660 super	1408	1785
+geforce gtx 1660 ti	1536	1770
+geforce gtx 1660 ti max-q	1536	1335
+geforce gtx 1660 ti mobile	1536	1590
+geforce gtx 560 se	288	736
+geforce gtx 650	384	1058
+geforce gtx 650 ti	768	928
+geforce gtx 650 ti boost	768	1032
+geforce gtx 660	960	1032
+geforce gtx 660 ti	1344	980
+geforce gtx 660m	384	950
+geforce gtx 660m mac edition	384	950
+geforce gtx 670	1344	980
+geforce gtx 670m	336	598
+geforce gtx 670mx	960	601
+geforce gtx 675m	384	620
+geforce gtx 675mx	960	654
+geforce gtx 675mx mac edition	1344	719
+geforce gtx 680	1536	1058
+geforce gtx 680 mac edition	1536	1058
+geforce gtx 680m	1344	758
+geforce gtx 680mx mac edition	1536	719
+geforce gtx 690	1536	1019
+geforce gtx 750	512	1085
+geforce gtx 750 gm206	512	1239
+geforce gtx 750 ti	640	1085
+geforce gtx 760	1152	1032
+geforce gtx 760 x2	1152	1072
+geforce gtx 760a	768	719
+geforce gtx 760m	768	719
+geforce gtx 765m	768	863
+geforce gtx 770	1536	1085
+geforce gtx 770m	960	797
+geforce gtx 775m mac edition	1344	797
+geforce gtx 780	2304	902
+geforce gtx 780 6gb	2304	902
+geforce gtx 780 ti	2880	928
+geforce gtx 780m	1536	797
+geforce gtx 780m mac edition	1536	784
+geforce gtx 850a	640	902
+geforce gtx 850m	640	902
+geforce gtx 860m	1152	915
+geforce gtx 870m	1344	967
+geforce gtx 880m	1536	993
+geforce gtx 950	768	1188
+geforce gtx 950 low power	768	1190
+geforce gtx 950a	640	1124
+geforce gtx 950m	640	1124
+geforce gtx 950m mac edition	640	1124
+geforce gtx 960	1024	1178
+geforce gtx 960a	640	1176
+geforce gtx 960m	640	1176
+geforce gtx 965m	1024	1150
+geforce gtx 965m 4gb	1024	1150
+geforce gtx 970	1664	1178
+geforce gtx 970m	1280	1038
+geforce gtx 980	2048	1216
+geforce gtx 980 mobile	2048	1140
+geforce gtx 980 ti	2816	1076
+geforce gtx 980m	1536	1127
+geforce gtx 980mx	1664	1178
+geforce gtx titan	2688	876
+geforce gtx titan black	2880	980
+geforce gtx titan x	3072	1089
+geforce gtx titan z	2880	876
+geforce mx110	256	1006
+geforce mx130	384	1189
+geforce mx150	384	1532
+geforce mx150 gp107	384	1532
+geforce mx230	256	1531
+geforce mx250	384	1582
+geforce mx330	384	1594
+geforce mx350	640	1468
+geforce mx450 12w	896	930
+geforce mx450 30.5w 10gbps	896	1575
+geforce mx450 30.5w 8gbps	896	1275
+geforce mx550	1024	1320
+geforce mx570	2048	1155
+geforce mx570 a	2048	1155
+geforce rtx 2050 max-q	2048	1155
+geforce rtx 2050 mobile	2048	1245
+geforce rtx 2060	1920	1680
+geforce rtx 2060 12gb	2176	1650
+geforce rtx 2060 max-q	1920	1185
+geforce rtx 2060 max-q refresh	1920	1200
+geforce rtx 2060 mobile	1920	1200
+geforce rtx 2060 mobile refresh	1920	1560
+geforce rtx 2060 super	2176	1650
+geforce rtx 2060 super mobile	2176	1530
+geforce rtx 2060 tu104	1920	1680
+geforce rtx 2070	2304	1620
+geforce rtx 2070 max-q	2304	1185
+geforce rtx 2070 max-q refresh	2304	1125
+geforce rtx 2070 mobile	2304	1440
+geforce rtx 2070 mobile refresh	2304	1455
+geforce rtx 2070 super	2560	1770
+geforce rtx 2070 super max-q	2560	1155
+geforce rtx 2070 super mobile	2560	1380
+geforce rtx 2080	2944	1710
+geforce rtx 2080 max-q	2944	1095
+geforce rtx 2080 mobile	2944	1590
+geforce rtx 2080 super	3072	1815
+geforce rtx 2080 super max-q	3072	975
+geforce rtx 2080 super mobile	3072	1560
+geforce rtx 2080 ti	4352	1545
+geforce rtx 3050 4gb	2048	1740
+geforce rtx 3050 6gb	2304	1470
+geforce rtx 3050 8gb	2560	1777
+geforce rtx 3050 8gb ga107	2560	1777
+geforce rtx 3050 a mobile	1792	1343
+geforce rtx 3050 max-q	2048	1057
+geforce rtx 3050 max-q refresh 4gb	2048	1125
+geforce rtx 3050 max-q refresh 6gb	2560	990
+geforce rtx 3050 mobile	2048	1343
+geforce rtx 3050 mobile refresh 4gb	2560	1207
+geforce rtx 3050 mobile refresh 6gb	2560	1492
+geforce rtx 3050 ti max-q	2560	1035
+geforce rtx 3050 ti mobile	2560	1035
+geforce rtx 3060 12gb	3584	1777
+geforce rtx 3060 12gb ga104	3584	1777
+geforce rtx 3060 3840sp	3840	1852
+geforce rtx 3060 8gb	3584	1777
+geforce rtx 3060 8gb ga104	3584	1777
+geforce rtx 3060 max-q	3840	1282
+geforce rtx 3060 mobile	3840	1425
+geforce rtx 3060 ti	4864	1665
+geforce rtx 3060 ti ga103	4864	1665
+geforce rtx 3060 ti gddr6x	4864	1665
+geforce rtx 3070	5888	1725
+geforce rtx 3070 max-q	5120	1290
+geforce rtx 3070 mobile	5120	1560
+geforce rtx 3070 ti	6144	1770
+geforce rtx 3070 ti 8gb ga102	6144	1770
+geforce rtx 3070 ti max-q	5888	1035
+geforce rtx 3070 ti mobile	5888	1410
+geforce rtx 3070 tim	5888	1410
+geforce rtx 3080	8704	1710
+geforce rtx 3080 12gb	8960	1710
+geforce rtx 3080 max-q	6144	1245
+geforce rtx 3080 mobile	6144	1545
+geforce rtx 3080 ti	10240	1665
+geforce rtx 3080 ti 20gb	10240	1665
+geforce rtx 3080 ti max-q	7424	1125
+geforce rtx 3080 ti mobile	7424	1260
+geforce rtx 3090	10496	1695
+geforce rtx 3090 ti	10752	1860
+geforce rtx 4010	768	1762
+geforce rtx 4050 max-q	2560	1605
+geforce rtx 4050 mobile	2560	1755
+geforce rtx 4060	3072	2460
+geforce rtx 4060 ad106	3072	2460
+geforce rtx 4060 max-q	3072	1470
+geforce rtx 4060 mobile	3072	1890
+geforce rtx 4060 ti 16gb	4352	2535
+geforce rtx 4060 ti 8gb	4352	2535
+geforce rtx 4060 ti ad104	4352	2535
+geforce rtx 4070	5888	2475
+geforce rtx 4070 ad103	5888	2475
+geforce rtx 4070 gddr6	5888	2475
+geforce rtx 4070 max-q	4608	1230
+geforce rtx 4070 mobile	4608	1695
+geforce rtx 4070 super	7168	2475
+geforce rtx 4070 ti	7680	2610
+geforce rtx 4070 ti super	8448	2610
+geforce rtx 4070 ti super ad102	8448	2610
+geforce rtx 4080	9728	2505
+geforce rtx 4080 max-q	7424	1350
+geforce rtx 4080 mobile	7424	1665
+geforce rtx 4080 super	10240	2550
+geforce rtx 4090	16384	2520
+geforce rtx 4090 d	14592	2520
+geforce rtx 4090 max-q	9728	1455
+geforce rtx 4090 mobile	9728	1695
+geforce rtx 5050	2560	2572
+geforce rtx 5050 mobile	2560	1500
+geforce rtx 5060	3840	2497
+geforce rtx 5060 mobile	3328	1455
+geforce rtx 5060 ti 16gb	4608	2572
+geforce rtx 5060 ti 8gb	4608	2572
+geforce rtx 5070	6144	2512
+geforce rtx 5070 mobile	4608	1425
+geforce rtx 5070 ti	8960	2452
+geforce rtx 5070 ti mobile	5888	1447
+geforce rtx 5080	10752	2617
+geforce rtx 5080 mobile	7680	1500
+geforce rtx 5090	21760	2407
+geforce rtx 5090 d	21760	2407
+geforce rtx 5090 d v2	21760	2407
+geforce rtx 5090 mobile	10496	1515
+graphics 24eu mobile	192	1000
+h100 cnx	14592	1845
+h100 nvl 94gb	16896	1785
+h100 pcie 80gb	14592	1755
+h100 pcie 96gb	16896	1837
+h200 nvl	16896	1785
+h3c xg310	768	1100
+hd graphics 10eu	80	1000
+hd graphics 10eu mobile	80	850
+hd graphics 12eu mobile	96	800
+hd graphics 32eu mobile	32	646
+hd graphics 400 mobile	96	600
+hd graphics 4000	128	1050
+hd graphics 4000 mobile	128	1000
+hd graphics 405 mobile	128	600
+hd graphics 4200 mobile	160	850
+hd graphics 4400	160	1150
+hd graphics 4400 mobile	160	950
+hd graphics 4600	160	1100
+hd graphics 4600 mobile	160	1100
+hd graphics 500 mobile	96	650
+hd graphics 5000 mobile	320	1000
+hd graphics 505 mobile	144	650
+hd graphics 510	96	950
+hd graphics 510 mobile	96	900
+hd graphics 515 mobile	192	800
+hd graphics 520 mobile	192	900
+hd graphics 530	192	950
+hd graphics 530 mobile	192	950
+hd graphics 5300 mobile	192	800
+hd graphics 5500 mobile	192	850
+hd graphics 5600 mobile	192	1050
+hd graphics 6000 mobile	384	950
+hd graphics 610	96	1050
+hd graphics 610 mobile	96	900
+hd graphics 615 mobile	192	850
+hd graphics 620 mobile	192	1000
+hd graphics 630	192	1000
+hd graphics 630 mobile	192	1000
+hd graphics 6eu	48	1050
+hd graphics 6eu mobile	48	1000
+hd graphics p4000	128	1250
+hd graphics p4600	160	1200
+hd graphics p4700	160	1300
+hd graphics p530	192	1000
+hd graphics p5700	192	1000
+hd graphics p630 mobile	192	1100
+iris graphics 5100 mobile	320	1100
+iris graphics 540 mobile	384	1000
+iris graphics 550 mobile	384	1000
+iris graphics 6100 mobile	384	1000
+iris plus graphics 640 mobile	384	1100
+iris plus graphics 645 mobile	384	1050
+iris plus graphics 650 mobile	384	1150
+iris plus graphics 655 mobile	384	1050
+iris plus graphics g4 48eu mobile	384	1050
+iris plus graphics g7 64eu mobile	512	1050
+iris pro graphics 5200	320	1150
+iris pro graphics 5200 mobile	320	1200
+iris pro graphics 580 mobile	576	950
+iris pro graphics 6200	384	1100
+iris pro graphics 6200 mobile	384	1100
+iris pro graphics p555	384	1000
+iris pro graphics p580	576	1000
+iris pro graphics p580 mobile	576	1050
+iris pro graphics p6300	384	800
+iris xe graphics 80eu mobile	640	1450
+iris xe graphics 96eu mobile	768	1400
+iris xe graphics g4 48eu mobile	384	1100
+iris xe graphics g7 80eu mobile	640	1100
+iris xe graphics g7 96eu mobile	768	1100
+iris xe max graphics	768	1650
+l20	11776	2520
+l4	7424	2040
+l40	18176	2490
+l40 cnx	18176	2475
+l40g	18176	2475
+l40s	18176	2520
+nvs 310	48	523
+nvs 315	48	523
+nvs 510	192	797
+nvs 5200m	96	672
+nvs 5400m	96	660
+nvs 810	512	1033
+p102-100	3200	1683
+p102-101	3200	1670
+p104-100	1920	1733
+p104-101	2560	1683
+p106-090	768	1531
+p106-100	1280	1709
+p106m	1152	1291
+pg506-207	3584	1440
+pg506-217	3584	1440
+pg506-232	3584	1440
+pg506-242	3584	1440
+quadro 410	192	706
+quadro 7000	512	651
+quadro gp100	3584	1443
+quadro gv100	5120	1627
+quadro k1000m	192	850
+quadro k100m	192	851
+quadro k1100m	384	706
+quadro k1200	512	1033
+quadro k2000	384	954
+quadro k2000d	384	954
+quadro k2000m	384	745
+quadro k200m	192	745
+quadro k2100m	576	667
+quadro k2200	640	1124
+quadro k2200m	640	1150
+quadro k3000m	576	654
+quadro k3100m	768	706
+quadro k4000	768	810
+quadro k4000m	960	601
+quadro k4100m	1152	706
+quadro k420	192	876
+quadro k4200	1344	784
+quadro k5000	1536	706
+quadro k5000 mac edition	1536	706
+quadro k5000 sync	1536	706
+quadro k5000m	1344	601
+quadro k500m	192	709
+quadro k5100m	1536	771
+quadro k510m	192	889
+quadro k5200	2304	771
+quadro k600	192	876
+quadro k6000	2880	902
+quadro k6000 sdi	2880	902
+quadro k610m	192	954
+quadro k620	384	1124
+quadro k620m	384	1124
+quadro m1000m	512	1072
+quadro m1200 mobile	640	1148
+quadro m2000	768	1163
+quadro m2000m	640	1137
+quadro m2200 mobile	1024	1036
+quadro m3000 se	1024	924
+quadro m3000m	1024	924
+quadro m4000	1664	773
+quadro m4000m	1280	1013
+quadro m5000	2048	1038
+quadro m5000m	1536	1051
+quadro m500m	384	1124
+quadro m520 mobile	384	1176
+quadro m5500 mobile	2048	1165
+quadro m6000	3072	1114
+quadro m6000 24gb	3072	1114
+quadro m600m	384	876
+quadro m620 mobile	512	1018
+quadro p1000	640	1480
+quadro p1000 mobile	512	1519
+quadro p2000	1024	1480
+quadro p2000 mobile	1152	1291
+quadro p2200	1280	1493
+quadro p3000 mobile	1280	1215
+quadro p3200 max-q	1792	1404
+quadro p3200 mobile	1792	1543
+quadro p400	256	1252
+quadro p4000	1792	1480
+quadro p4000 max-q	1792	1228
+quadro p4000 mobile	1792	1228
+quadro p4200 max-q	2304	1480
+quadro p4200 mobile	2304	1594
+quadro p500 mobile	256	1519
+quadro p5000	2560	1733
+quadro p5000 mobile	2048	1506
+quadro p5000 x2 mobile	2048	1506
+quadro p520 max-q	384	1493
+quadro p520 mobile	384	1493
+quadro p5200 max-q	2560	1569
+quadro p5200 mobile	2560	1759
+quadro p600	384	1557
+quadro p600 mobile	384	1620
+quadro p6000	3840	1645
+quadro p620	512	1354
+quadro p620 mobile	512	1443
+quadro rtx 3000 max-q	1920	1215
+quadro rtx 3000 mobile	1920	1380
+quadro rtx 3000 mobile refresh	1920	1380
+quadro rtx 3000 x2 mobile	1920	1380
+quadro rtx 4000	2304	1545
+quadro rtx 4000 max-q	2560	1380
+quadro rtx 4000 mobile	2560	1560
+quadro rtx 5000	3072	1815
+quadro rtx 5000 max-q	3072	1350
+quadro rtx 5000 mobile	3072	1530
+quadro rtx 5000 mobile refresh	3072	1530
+quadro rtx 5000 x2 mobile	3072	1530
+quadro rtx 6000	4608	1770
+quadro rtx 6000 mobile	4608	1455
+quadro rtx 6000 passive	4608	1620
+quadro rtx 8000	4608	1770
+quadro rtx 8000 passive	4608	1620
+quadro t1000 max-q	896	1350
+quadro t1000 mobile	896	1455
+quadro t1000 mobile gddr6	896	1650
+quadro t1200 max-q	1024	1425
+quadro t1200 mobile	1024	1785
+quadro t2000 max-q	1024	1395
+quadro t2000 mobile	1024	1785
+radeon 520 mobile ddr3	320	1030
+radeon 520 mobile gddr5	320	1030
+radeon 530 mobile ddr3	384	1021
+radeon 530 mobile gddr5	384	891
+radeon 530x mobile	384	1024
+radeon 535 mobile	384	984
+radeon 540	384	1183
+radeon 540 mobile	512	1046
+radeon 540x mobile	512	1095
+radeon 550	512	1183
+radeon 550x	512	1218
+radeon 550x 640sp	640	1071
+radeon 550x mobile	640	1082
+radeon 610 mobile	320	1030
+radeon 610m	128	2200
+radeon 620 mobile	384	920
+radeon 625 mobile	384	1024
+radeon 630 mobile	512	1211
+radeon 660m	384	1900
+radeon 680m	768	2200
+radeon 740m	256	2800
+radeon 760m	512	2599
+radeon 780m	768	2900
+radeon 8040s	1024	2800
+radeon 8050s	2048	2800
+radeon 8060s	2560	2900
+radeon 860m	512	3000
+radeon 880m	768	2900
+radeon 890m	1024	2900
+radeon ai pro 9600d	3072	2020
+radeon ai pro r9700	4096	2920
+radeon ai pro r9700s	4096	2920
+radeon e6465	160	600
+radeon e8860	640	625
+radeon e8870 mxm	768	1000
+radeon e8870 pcie	768	1000
+radeon e8950	2048	1000
+radeon e9171 mcm	512	1219
+radeon e9172 mxm	512	1219
+radeon e9173 pcie	512	1219
+radeon e9174 mxm	512	1219
+radeon e9175 pcie	512	1219
+radeon e9260 mxm	896	1053
+radeon e9260 pcie	896	1200
+radeon e9390 pcie	1792	1089
+radeon e9550 mxm	2304	1244
+radeon e9560 pcie	2304	1237
+radeon graphics 128sp	128	2200
+radeon graphics 320sp mobile	320	1400
+radeon graphics 384sp	384	1700
+radeon graphics 384sp mobile	384	1600
+radeon graphics 448sp	448	1900
+radeon graphics 448sp mobile	448	1800
+radeon graphics 512sp	512	2100
+radeon graphics 512sp mobile	512	1900
+radeon hd 6250 igp	80	277
+radeon hd 6610	400	650
+radeon hd 6770 green edition	720	700
+radeon hd 6850 1440sp edition	1440	725
+radeon hd 6870 1600sp edition	1600	850
+radeon hd 7290 igp	80	276
+radeon hd 7310 igp	80	500
+radeon hd 7330m	80	650
+radeon hd 7340 igp	80	523
+radeon hd 7350m	80	650
+radeon hd 7370m	80	750
+radeon hd 7400g igp	192	424
+radeon hd 7420g igp	128	655
+radeon hd 7430m	160	600
+radeon hd 7450a	160	625
+radeon hd 7450m	160	750
+radeon hd 7470m	160	800
+radeon hd 7480d igp	128	720
+radeon hd 7490m	160	800
+radeon hd 7500g igp	256	424
+radeon hd 7510m	400	450
+radeon hd 7520g igp	192	686
+radeon hd 7530m	400	450
+radeon hd 7540d igp	192	760
+radeon hd 7550m	480	550
+radeon hd 7560d igp	256	760
+radeon hd 7560g igp	256	760
+radeon hd 7570	480	650
+radeon hd 7570m	480	500
+radeon hd 7590m	480	600
+radeon hd 7600g igp	384	424
+radeon hd 7610m	400	500
+radeon hd 7620g igp	384	497
+radeon hd 7630m	480	450
+radeon hd 7640g igp	256	655
+radeon hd 7650a	480	600
+radeon hd 7650m	480	500
+radeon hd 7660d igp	384	760
+radeon hd 7660g igp	384	686
+radeon hd 7670a	480	600
+radeon hd 7670m	480	600
+radeon hd 7690m xt	480	725
+radeon hd 7730	384	800
+radeon hd 7730m	512	675
+radeon hd 7750	512	800
+radeon hd 7750m	512	575
+radeon hd 7770 ghz edition	640	1000
+radeon hd 7770m	512	675
+radeon hd 7790	896	1000
+radeon hd 7850	1024	860
+radeon hd 7850m	640	675
+radeon hd 7870 ghz edition	1280	1000
+radeon hd 7870 xt	1536	975
+radeon hd 7870m	640	800
+radeon hd 7950	1792	800
+radeon hd 7950 boost	1792	925
+radeon hd 7950 mac edition	1792	800
+radeon hd 7950m	1280	700
+radeon hd 7970	2048	925
+radeon hd 7970 ghz edition	2048	1050
+radeon hd 7970 x2	2048	925
+radeon hd 7970m	1280	850
+radeon hd 7970m x2	1280	850
+radeon hd 7990	2048	1000
+radeon hd 8180 igp	128	225
+radeon hd 8210 igp	128	300
+radeon hd 8210e	128	300
+radeon hd 8240 mobile igp	128	400
+radeon hd 8250 igp	128	400
+radeon hd 8280 igp	128	450
+radeon hd 8280 mobile igp	128	450
+radeon hd 8280e	128	450
+radeon hd 8310g igp	128	554
+radeon hd 8330 mobile igp	128	497
+radeon hd 8330e	128	497
+radeon hd 8350g igp	128	720
+radeon hd 8370d igp	128	760
+radeon hd 8400 igp	128	600
+radeon hd 8400 mobile igp	128	600
+radeon hd 8400e	128	600
+radeon hd 8410g igp	192	600
+radeon hd 8450g igp	192	720
+radeon hd 8470d igp	192	800
+radeon hd 8510g igp	384	554
+radeon hd 8530m	320	700
+radeon hd 8550d igp	256	844
+radeon hd 8550g igp	256	660
+radeon hd 8550m	320	850
+radeon hd 8570a	320	825
+radeon hd 8570d igp	256	800
+radeon hd 8570m	320	825
+radeon hd 8590m	320	825
+radeon hd 8610g igp	384	626
+radeon hd 8650d igp	384	844
+radeon hd 8650g igp	384	720
+radeon hd 8670a	384	600
+radeon hd 8670d igp	384	844
+radeon hd 8670m	384	825
+radeon hd 8690m	320	975
+radeon hd 8730a	384	700
+radeon hd 8730m	384	700
+radeon hd 8750a	384	600
+radeon hd 8750m	384	825
+radeon hd 8770m	384	825
+radeon hd 8790m	384	900
+radeon hd 8830m	640	625
+radeon hd 8850m	640	625
+radeon hd 8870m	640	775
+radeon hd 8950m	768	1075
+radeon hd 8970m	1280	900
+radeon pro 450	640	800
+radeon pro 455	768	855
+radeon pro 460	1024	907
+radeon pro 5300	1280	1650
+radeon pro 5300m	1280	1250
+radeon pro 5500 xt	1536	1757
+radeon pro 5500m	1536	1450
+radeon pro 555	768	850
+radeon pro 555x	768	907
+radeon pro 560	1024	907
+radeon pro 5600m	2560	1144
+radeon pro 560x	1024	1004
+radeon pro 570	1792	1105
+radeon pro 5700	2304	1350
+radeon pro 5700 xt	2560	1499
+radeon pro 570x	1792	1105
+radeon pro 575	2048	1096
+radeon pro 575x	2048	1096
+radeon pro 580	2304	1200
+radeon pro 580x	2304	1200
+radeon pro duo	4096	1000
+radeon pro duo polaris	2304	1243
+radeon pro ssg	4096	1500
+radeon pro v320	3584	1500
+radeon pro v340 16gb	3584	1500
+radeon pro v340 8gb	3584	1500
+radeon pro v520	2304	1600
+radeon pro v620	4608	2200
+radeon pro v710	3456	2000
+radeon pro vega 16	1024	1190
+radeon pro vega 20	1280	1283
+radeon pro vega 48	3072	1200
+radeon pro vega 56	3584	1250
+radeon pro vega 64	4096	1350
+radeon pro vega 64x	4096	1468
+radeon pro vega ii	4096	1720
+radeon pro vega ii duo	4096	1720
+radeon pro vii	3840	1700
+radeon pro w5300m	1280	1250
+radeon pro w5500	1408	1855
+radeon pro w5500m	1408	1645
+radeon pro w5500x	1536	1757
+radeon pro w5700	2304	1880
+radeon pro w5700x	2560	2040
+radeon pro w6300	768	2040
+radeon pro w6300m	768	2040
+radeon pro w6400	768	2321
+radeon pro w6600	1792	2580
+radeon pro w6600m	1792	2034
+radeon pro w6600x	2048	2479
+radeon pro w6800	3840	2322
+radeon pro w6800x	3840	2087
+radeon pro w6800x duo	3840	1967
+radeon pro w6900x	5120	2171
+radeon pro w7500	1792	1700
+radeon pro w7600	2048	2440
+radeon pro w7700	3072	2600
+radeon pro w7800	4480	2525
+radeon pro w7800 48gb	4480	2525
+radeon pro w7900	6144	2495
+radeon pro w7900d	6144	2156
+radeon pro wx 2100	512	1219
+radeon pro wx 3100	512	1219
+radeon pro wx 3200	640	1295
+radeon pro wx 3200 mobile	640	1082
+radeon pro wx 4100	1024	1201
+radeon pro wx 4130 mobile	640	1053
+radeon pro wx 4150 mobile	896	1053
+radeon pro wx 4170 mobile	1024	1201
+radeon pro wx 5100	1792	1086
+radeon pro wx 7100	2304	1243
+radeon pro wx 7100 mobile	2304	1243
+radeon pro wx 7130 mobile	2304	1243
+radeon pro wx 8100	3584	1500
+radeon pro wx 8200	3584	1500
+radeon pro wx 9100	4096	1500
+radeon pro wx vega m gl	1280	1011
+radeon r1e mobile graphics	64	600
+radeon r3 mobile graphics	128	655
+radeon r3e mobile graphics	128	351
+radeon r4 mobile graphics	128	800
+radeon r4e mobile graphics	192	600
+radeon r5 230	160	625
+radeon r5 a220	160	775
+radeon r5 a230	320	855
+radeon r5 a240	320	1030
+radeon r5 a255	384	940
+radeon r5 a320	320	825
+radeon r5 a330	320	1030
+radeon r5 a335	320	1070
+radeon r5 m230	320	855
+radeon r5 m240	320	1030
+radeon r5 m255	384	940
+radeon r5 m315	384	970
+radeon r5 m320	320	855
+radeon r5 m330	320	1030
+radeon r5 m335	320	1030
+radeon r5 m420	320	850
+radeon r5 m430	320	1030
+radeon r5 m435	320	1030
+radeon r5 m445	384	920
+radeon r5 m465	384	1015
+radeon r5e mobile graphics	192	847
+radeon r6 m255dx	384	940
+radeon r6 m335dx	384	1030
+radeon r6 m340dx	384	1030
+radeon r6 m435dx	384	1030
+radeon r6 mobile graphics	384	720
+radeon r6e mobile graphics	384	758
+radeon r7 240	320	780
+radeon r7 250	384	1050
+radeon r7 250e	512	800
+radeon r7 250x	640	950
+radeon r7 250xe	640	860
+radeon r7 260	768	1000
+radeon r7 260x	896	1100
+radeon r7 265	1024	925
+radeon r7 350	512	800
+radeon r7 350 640sp	640	925
+radeon r7 360	768	1050
+radeon r7 360 896sp	896	1100
+radeon r7 360e	768	1050
+radeon r7 370	1024	975
+radeon r7 a260	384	980
+radeon r7 a265	384	825
+radeon r7 a360	384	1125
+radeon r7 graphics	512	720
+radeon r7 m260	384	980
+radeon r7 m260dx	320	1030
+radeon r7 m260x	384	715
+radeon r7 m265	384	980
+radeon r7 m265dx	384	940
+radeon r7 m270	384	825
+radeon r7 m270dx	384	980
+radeon r7 m340	320	1021
+radeon r7 m350	384	1015
+radeon r7 m350 2gb	384	825
+radeon r7 m360	384	1125
+radeon r7 m365x	384	825
+radeon r7 m370	384	960
+radeon r7 m380	640	915
+radeon r7 m440	320	891
+radeon r7 m445	320	920
+radeon r7 m460	384	1024
+radeon r7 m465	384	1024
+radeon r7 m465x	512	925
+radeon r7e mobile graphics	384	626
+radeon r8 m350dx	384	1030
+radeon r8 m365dx	384	1125
+radeon r8 m435dx	384	1030
+radeon r8 m445dx	320	1021
+radeon r8 m535dx	320	891
+radeon r9 270 1024sp	1024	925
+radeon r9 280	1792	933
+radeon r9 285	1792	918
+radeon r9 290x2	2816	1000
+radeon r9 295x2	2816	1018
+radeon r9 370	1280	975
+radeon r9 370 1024sp	1024	975
+radeon r9 370x	1280	1030
+radeon r9 380	1792	970
+radeon r9 380x	2048	970
+radeon r9 390	2560	1000
+radeon r9 390 x2	2560	1000
+radeon r9 390x	2816	1050
+radeon r9 a375	640	1015
+radeon r9 fury	3584	1000
+radeon r9 fury x	4096	1050
+radeon r9 m265x	640	625
+radeon r9 m270x	768	1000
+radeon r9 m275	640	925
+radeon r9 m275x	640	925
+radeon r9 m280x	896	1100
+radeon r9 m290x	1280	900
+radeon r9 m290x mac edition	1024	975
+radeon r9 m295x	2048	723
+radeon r9 m295x mac edition	2048	850
+radeon r9 m360	512	925
+radeon r9 m365x	640	925
+radeon r9 m370x mac edition	640	800
+radeon r9 m375	640	1015
+radeon r9 m375x	640	1015
+radeon r9 m380	768	1000
+radeon r9 m380 mac edition	768	1021
+radeon r9 m385	896	1000
+radeon r9 m385x	896	1100
+radeon r9 m390 mac edition	1024	958
+radeon r9 m390x	2048	723
+radeon r9 m395 mac edition	1792	834
+radeon r9 m395x	2048	723
+radeon r9 m395x mac edition	2048	909
+radeon r9 m470	768	1000
+radeon r9 m470x	896	1100
+radeon r9 m485x	2048	723
+radeon r9 nano	4096	1000
+radeon rx 460	896	1200
+radeon rx 460 1024sp	1024	1200
+radeon rx 460 mobile	896	1180
+radeon rx 470	2048	1206
+radeon rx 470 mobile	2048	1074
+radeon rx 470d	1792	1206
+radeon rx 480	2304	1266
+radeon rx 480 mobile	2304	1077
+radeon rx 5300m	1408	1445
+radeon rx 540 mobile	512	1046
+radeon rx 540x mobile	512	1211
+radeon rx 550	512	1183
+radeon rx 550 512sp	512	1071
+radeon rx 550 640sp	640	1071
+radeon rx 550 mobile	640	1287
+radeon rx 5500 xt	1408	1845
+radeon rx 5500m	1408	1645
+radeon rx 550x	512	1183
+radeon rx 550x 640sp	640	1071
+radeon rx 550x mobile	640	1176
+radeon rx 560	1024	1275
+radeon rx 560 896sp	896	1175
+radeon rx 560 mobile	896	1053
+radeon rx 560 xt	1792	1226
+radeon rx 5600 xt	2304	1560
+radeon rx 5600m	2304	1265
+radeon rx 560d	896	1175
+radeon rx 560dx	896	1175
+radeon rx 560x	1024	1275
+radeon rx 560x mobile	1024	1202
+radeon rx 570	2048	1244
+radeon rx 570 mobile	2048	1206
+radeon rx 5700	2304	1725
+radeon rx 5700 xt	2560	1905
+radeon rx 5700 xt 50th anniversary	2560	1980
+radeon rx 5700m	2304	1720
+radeon rx 570x	2048	1244
+radeon rx 580	2304	1340
+radeon rx 580 2048sp	2048	1284
+radeon rx 580 mobile	2304	1077
+radeon rx 580g	2304	1330
+radeon rx 580x	2304	1340
+radeon rx 580x mobile	2304	1266
+radeon rx 590	2304	1545
+radeon rx 590 gme	2304	1420
+radeon rx 640 mobile	640	1218
+radeon rx 6400	768	2321
+radeon rx 6450m	768	2460
+radeon rx 6500 xt	1024	2815
+radeon rx 6500m	1024	2400
+radeon rx 6550m	1024	2840
+radeon rx 6550s	1024	2400
+radeon rx 6600	1792	2491
+radeon rx 6600 le	1792	2495
+radeon rx 6600 xt	2048	2589
+radeon rx 6600m	1792	2416
+radeon rx 6600s	1792	2000
+radeon rx 6650 xt	2048	2635
+radeon rx 6650m	1792	2416
+radeon rx 6650m xt	2048	2416
+radeon rx 6700	2304	2450
+radeon rx 6700 xt	2560	2581
+radeon rx 6700m	2304	2400
+radeon rx 6700s	1792	2000
+radeon rx 6750 gre 10gb	2304	2450
+radeon rx 6750 gre 12gb	2560	2581
+radeon rx 6750 xt	2560	2600
+radeon rx 6800	3840	2105
+radeon rx 6800 xt	4608	2250
+radeon rx 6800m	2560	2390
+radeon rx 6800s	2048	2100
+radeon rx 6850m xt	2560	2581
+radeon rx 6900 xt	5120	2250
+radeon rx 6950 xt	5120	2310
+radeon rx 7400	1792	2300
+radeon rx 7600	2048	2655
+radeon rx 7600 xt	2048	2755
+radeon rx 7600m	1792	2410
+radeon rx 7600m xt	2048	2469
+radeon rx 7600s	1792	2200
+radeon rx 7650 gre	2048	2695
+radeon rx 7700	2560	2600
+radeon rx 7700 xt	3456	2544
+radeon rx 7700s	2048	2500
+radeon rx 7800 xt	3840	2430
+radeon rx 7800m	3840	2335
+radeon rx 7900 gre	5120	2245
+radeon rx 7900 xt	5376	2394
+radeon rx 7900 xtx	6144	2498
+radeon rx 7900m	4608	2090
+radeon rx 9060	1792	2990
+radeon rx 9060 xt 16gb	2048	3130
+radeon rx 9060 xt 8gb	2048	3130
+radeon rx 9070	3584	2520
+radeon rx 9070 gre	3072	2790
+radeon rx 9070 gre 16gb	3072	2790
+radeon rx 9070 xt	4096	2970
+radeon rx vega 10 mobile	640	1301
+radeon rx vega 11	704	1251
+radeon rx vega 11 mobile	704	1400
+radeon rx vega 56	3584	1471
+radeon rx vega 56 mobile	3584	1301
+radeon rx vega 64	4096	1546
+radeon rx vega 64 limited edition	4096	1546
+radeon rx vega 64 liquid cooling	4096	1677
+radeon rx vega m gh	1536	1190
+radeon rx vega m gl	1280	1011
+radeon vega 10 mobile	640	1400
+radeon vega 11	704	1400
+radeon vega 3	192	1100
+radeon vega 3 mobile	192	1001
+radeon vega 6 mobile	384	1200
+radeon vega 8	512	1250
+radeon vega 8 mobile	512	1200
+radeon vega 9 mobile	576	1300
+radeon vega frontier edition	4096	1600
+radeon vega frontier edition watercooled	4096	1600
+radeon vii	3840	1750
+rtx 1000 mobile ada generation	2560	2025
+rtx 2000 ada generation	2816	2130
+rtx 2000 max-q ada generation	3072	1455
+rtx 2000 mobile ada generation	3072	2115
+rtx 3000 mobile ada generation	4608	1695
+rtx 3500 mobile ada generation	5120	1545
+rtx 4000 ada generation	6144	2175
+rtx 4000 mobile ada generation	7424	1665
+rtx 4000 sff ada generation	6144	1560
+rtx 4500 ada generation	7680	2580
+rtx 500 mobile ada generation	2048	2025
+rtx 5000 ada generation	12800	2550
+rtx 5000 max-q ada generation	9728	1680
+rtx 5000 mobile ada generation	9728	2115
+rtx 5880 ada generation	14080	2460
+rtx 6000 ada generation	18176	2505
+rtx 6000d	19968	2430
+rtx a1000	2304	1462
+rtx a1000 mobile	2048	1140
+rtx a1000 mobile 6gb	2560	1140
+rtx a2000	3328	1200
+rtx a2000 12gb	3328	1200
+rtx a2000 max-q	2560	1207
+rtx a2000 max-q 8gb	2560	1177
+rtx a2000 mobile	2560	1687
+rtx a2000 mobile 8gb	2560	1612
+rtx a3000 mobile	4096	1230
+rtx a3000 mobile 12gb	4096	1440
+rtx a4 mobile	2048	1770
+rtx a400	768	1762
+rtx a4000	6144	1560
+rtx a4000 max-q	5120	1395
+rtx a4000 mobile	5120	1680
+rtx a4000h	6144	1560
+rtx a4500	7168	1650
+rtx a4500 max-q	5888	1215
+rtx a4500 mobile	5888	1500
+rtx a500	2048	1770
+rtx a500 mobile	2048	1537
+rtx a5000	8192	1695
+rtx a5000 max-q	6144	1350
+rtx a5000 mobile	6144	1575
+rtx a5000-12q	8192	1695
+rtx a5000-8q	8192	1695
+rtx a5500	10240	1665
+rtx a5500 max-q	7424	1260
+rtx a5500 mobile	7424	1500
+rtx a6000	10752	1800
+rtx pro 2000 blackwell	4352	1957
+rtx pro 4000 blackwell	8960	2055
+rtx pro 4000 blackwell sff	8960	1432
+rtx pro 4500 blackwell	10496	2407
+rtx pro 5000 72gb blackwell	14080	2377
+rtx pro 5000 blackwell	14080	2377
+rtx pro 6000 blackwell	24064	2617
+rtx pro 6000 blackwell max-q	24064	2280
+rtx pro 6000 blackwell server	24064	2617
+rtx pro 6000d blackwell max-q	24064	2288
+ryzen ai z2 extreme gpu	1024	2700
+ryzen z1 extreme gpu	768	2700
+ryzen z1 gpu	256	2500
+ryzen z2 a gpu	512	1600
+ryzen z2 extreme gpu	1024	2700
+ryzen z2 go gpu	768	2700
+ryzen z2 gpu	768	2700
+t1000	896	1395
+t1000 8gb	896	1395
+t400	384	1425
+t400 4gb	384	1425
+t500 max-q	896	1425
+t500 mobile	896	1560
+t550 mobile	1024	1665
+t600	640	1335
+t600 max-q	896	1395
+t600 mobile	896	1410
+tesla k10	1536	745
+tesla k20c	2496	706
+tesla k20m	2496	706
+tesla k20s	2496	575
+tesla k20x	2688	732
+tesla k20xm	2688	732
+tesla k40c	2880	876
+tesla k40d	2880	876
+tesla k40m	2880	876
+tesla k40s	2880	706
+tesla k40st	2880	575
+tesla k40t	2880	876
+tesla k8	1536	811
+tesla k80	2496	824
+tesla m10	640	1306
+tesla m4	1024	1072
+tesla m40	3072	1112
+tesla m40 24gb	3072	1112
+tesla m6 mobile	1536	1180
+tesla m6 x2 mobile	1536	1180
+tesla m60	2048	1178
+tesla p10	3840	1493
+tesla p100 pcie 12gb	3584	1329
+tesla p100 pcie 16gb	3584	1329
+tesla p4	2560	1114
+tesla p40	3840	1531
+tesla p6 mobile	2048	1506
+tesla pg500-216	5120	1380
+tesla pg503-216	4608	1530
+tesla t10 16gb	3584	1395
+tesla t4	2560	1590
+tesla t4g	2560	1590
+tesla v100 fhhl	5120	1290
+tesla v100 pcie 16gb	5120	1380
+tesla v100 pcie 32gb	5120	1380
+tesla v100s pcie 32gb	5120	1597
+titan rtx	4608	1770
+titan v	5120	1455
+titan v ceo edition	5120	1455
+titan x pascal	3584	1531
+titan xp	3840	1582
+uhd graphics 16eu	128	900
+uhd graphics 24eu mobile	192	1000
+uhd graphics 48eu mobile	384	1150
+uhd graphics 600 mobile	96	650
+uhd graphics 605 mobile	144	750
+uhd graphics 610	96	1050
+uhd graphics 610 mobile	96	900
+uhd graphics 615 mobile	192	900
+uhd graphics 617 mobile	192	1050
+uhd graphics 620 mobile	192	1000
+uhd graphics 630	184	1150
+uhd graphics 630 mobile	192	1000
+uhd graphics 64eu mobile	512	1400
+uhd graphics 710	128	1300
+uhd graphics 710 mobile	128	1450
+uhd graphics 730	192	1400
+uhd graphics 750	256	1300
+uhd graphics 770	256	1550
+uhd graphics 770 mobile	256	1600
+uhd graphics g1 32eu mobile	256	900
+uhd graphics g4 48eu mobile	384	500
+uhd graphics g7 64eu mobile	512	500
+uhd graphics p630	192	1200
+uhd graphics p630 mobile	192	1250
+uhd graphics p750	256	1300
+wii u gpu	160	550
+xe dg1	640	1550
+xeon phi 3120a	912	1100
+xeon phi 5110p	960	1053
+xeon phi 5120d	960	1053
+xeon phi 7120p	976	1333
+xeon phi 7120x	976	1333
+xeon phi se10x	976	1100
+zhongshan subor z+ gpu	1536	1300

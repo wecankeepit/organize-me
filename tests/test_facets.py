@@ -248,10 +248,10 @@ class InventedLife(unittest.TestCase):
         self.assertGreater(people, 2000)
         page = (self.work / "maps.html").read_text(encoding="utf-8")
         about = json.loads(page.split('id="about">', 1)[1].split("</script>", 1)[0])
-        self.assertEqual(about["maps"][2]["name"], "The people in it")
+        self.assertEqual(about["maps"][3]["name"], "The people in it")
         self.assertTrue(about["maps"][0]["now"])
         self.assertNotIn("{{", page.split("<script>")[0])
-        self.assertNotIn("http://", page)
+        self.assertNotIn("http://", page.replace("http://www.w3.org/2000/svg", ""))  # the name of a drawing's format, not an address that is opened
 
 
 @unittest.skipUnless(shutil.which("node"), "the map's own tests need Node; the map itself does not")

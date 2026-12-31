@@ -15,10 +15,10 @@ EMPTY, UNKNOWN, LINKS = "Empty files", "Size not known", "Links"
 SAYS = {
     COMPARED: "What is in these files was compared: all of it up to 192 KB, and the start, middle and end of larger ones.",
     NAMED: "Not all of these were opened. They have the same name, size and date, or the same place in a numbered row of files, which is nearly always the same content.",
-    LIKELY: "A copy lies in a cloud drive that gives no fingerprints, so only the name and the exact size speak for it.",
+    LIKELY: "A copy lies on a phone or in a cloud drive, where it can't be opened to compare, so only the name and the exact size speak for it.",
     ALONE: "No other file has this size, or all files of this size were compared and differ.",
     OPEN: "Another file of the same kind has exactly this size, under another name or date. Opening one file or more would settle it. Most such pairs differ, but some of these may have a copy.",
-    LEFT: "Another file has exactly this size, but it is of another kind, or both are generally downloadable, or one is and is small, or one of the two can't be read, as in a cloud drive or a closed folder. So organize-me doesn't compare them. Hardly any of them has a copy.",
+    LEFT: "Another file has exactly this size, but it is of another kind, or both are generally downloadable, or one is and is small, or one of the two can't be read, as on a phone, in a cloud drive or in a closed folder. So organize-me doesn't compare them. Hardly any of them has a copy.",
     EMPTY: "There is nothing in these files, so they are not counted as copies of each other.",
     UNKNOWN: "The list gives no size for these, as for Google Docs, which exist only in Google Drive. So their copies can't be counted.",
     LINKS: "These only point to other files.",
@@ -35,7 +35,7 @@ def times(n):
 
 
 def apply(labelled, db, likely=(), shut=(), drives=()):
-    """Adds the facet, in place. `likely` holds the numbers of files that are copies by name and size alone, `shut` those of folders that stay closed, and `drives` those of cloud drives. Two names of one file on one disk count once."""
+    """Adds the facet, in place. `likely` holds the numbers of files that are copies by name and size alone, `shut` those of folders that stay closed, and `drives` those of cloud drives and phones. Two names of one file on one disk count once."""
     count, unsure, named = Counter(), set(), set()
     at = {id: i for i, id in enumerate(labelled.ids)}
     for i, s in enumerate(labelled.sets):

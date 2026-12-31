@@ -13,7 +13,7 @@ import unicodedata
 
 from .words import KIND_NAMES, day_number, has_no_spaces, plain, words, readings
 
-BUILT_IN = ("when", "kind", "where", "whose", "day", "times")
+BUILT_IN = ("when", "kind", "where", "whose", "day", "times", "pace", "speed", "fit", "format")
 FROM_CONTENTS = {"project", "person", "place", "event", "type", "role", "work", "kept"}      # a map may name these before anything has been read, or versions were found
 SIZES = ("size", "files", "keep")
 _ID = re.compile(r"[a-z][a-z0-9-]*$")
@@ -202,7 +202,11 @@ class Facets:
         size = m.get("size", "size")
         if size not in SIZES:
             self.problems.append(f"map {name!r}: size must be one of {', '.join(SIZES)}")
-        self.maps.append({"name": str(name), "says": str(m.get("says", "")), "path": path, "size": size})
+        only = m.get("only")
+        if only is not None and only not in [p[0] for p in path]:
+            self.problems.append(f"map {name!r}: only must be one of the facets in its path")
+            only = None
+        self.maps.append({"name": str(name), "motto": str(m.get("motto") or ""), "says": str(m.get("says") or ""), "path": path, "size": size, **({"only": only} if only else {})})
 
     # ---------- labelling ----------
 

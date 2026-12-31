@@ -5,6 +5,8 @@
 const Space = (() => {
   const PARTS = {
     free: "Free space",
+    won: "Room won by the new format",
+    rest: "Smaller files, too many to draw",
     other: "In use, but not listed here",
     lost: "Lost to whole blocks",
     hidden: "Downloadable files, hidden",
@@ -47,11 +49,14 @@ const Space = (() => {
         node.from = Math.min(node.from, g.from);
         node.to = Math.max(node.to, g.to);
       }
+      // Of files without folders, only the largest are boxes. The others are there all the same.
+      const rest = some[0]?.row != null && k === only ? Math.max(0, root.bytes - node.bytes) : 0;
+      if (rest) Object.assign(node, { files: root.files, bytes: root.bytes });
       let box = fold(node);
       // Where the drive was listed from its top, that folder is the drive itself, so its box would be there twice.
       if (d.top && box.kids.length === 1 && box.kids[0].kids.length && box.kids[0].f === "where" && !where.parent[box.kids[0].v]) box = { ...box, kids: box.kids[0].kids };
       if (d.total) {
-        const parts = { free: d.free, other: d.other, lost: d.lost, hidden: Math.max(0, sizes[k] - node.bytes) };
+        const parts = { free: d.free, won: d.won ?? 0, rest, other: d.other, lost: d.lost, hidden: Math.max(0, sizes[k] - node.bytes) };
         Object.entries(parts).forEach(([part, bytes], i) => {
           if (bytes > 0) box.kids.push({ id: node.id - 1 - i, part, of: d, f: null, v: 0, files: 0, bytes, value: bytes, from: Infinity, to: -Infinity, kids: [] });
         });
@@ -77,6 +82,8 @@ const Space = (() => {
   /** What to say about one part of a drive. */
   function says(part, d, bytes) {
     if (part === "free") return "Nothing is stored here.";
+    if (part === "rest") return "Only the largest files have a box of their own here.";
+    if (part === "won") return "This much more would be free after formatting, because files would no longer fill such large blocks.";
     if (part === "other") return "This much of the drive is in use, but not by the files on these maps: files in folders that weren’t listed, the system, and the drive’s own tables.";
     if (part === "lost") return `This drive gives out room in blocks of ${bytes(d.block)}. A file always takes up whole blocks, even a tiny one, so the files take more room than their sizes add up to. This was worked out from the sizes, so it is about right.`;
     return "Listed files that you could download again. The switch above the maps hides them, but they still take up this room.";

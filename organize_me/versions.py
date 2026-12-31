@@ -9,7 +9,7 @@ from collections import Counter
 
 from . import cloud
 from .facets.rules import Facet
-from .facets.words import CAMEL, _DAY, _MONTH, _YEAR, has_no_spaces, plain
+from .facets.words import CAMEL, SAVED, _DAY, _MONTH, _YEAR, has_no_spaces, plain
 
 ROLE, WORK, KEPT = "role", "work", "kept"
 FINAL, LATEST, WORKING, BACKUP, ARCHIVE = "Final version", "Latest version", "Working version", "Only in a backup", "In an archive"
@@ -17,12 +17,12 @@ BACKUPS = "Backups"
 KINDS = {"Documents", "Spreadsheets", "Presentations", "Design"}
 SORTS = {"Spreadsheets": "sheet", "Presentations": "slides", "Design": "design"}
 
-FINALS = {"final", "finals", "finished", "definitive", "definitivo", "definitiva", "endfassung", "definitief"}
+FINALS = {"final", "finals", "finished", "definitive", "definitivo", "definitiva", "endfassung", "definitief", "endgultig", "fertig", "finale", "definitif", "definitieve"}
 FINALS_AT_END = {"published", "accepted", "submitted", "signed", "approved", "ready"}           # "approved colours list" is none
 NOT_FINAL_BEFORE = {"exam", "exams", "examination", "notice", "fantasy", "project", "projects", "grade", "grades", "paper", "essay", "year", "assignment", "score", "scores", "bill", "payment", "invoice",
                     "destination", "round", "rounds", "match", "game", "test", "quiz", "salary", "expense", "expenses", "account", "accounts"}
 NOT_FINAL_AFTER = {"quarter", "quarters", "semi", "cup", "world", "league"}
-DRAFTS = {"draft", "drafts", "borrador", "rascunho", "entwurf", "brouillon", "wip", "concept"}
+DRAFTS = {"draft", "drafts", "borrador", "rascunho", "entwurf", "brouillon", "bozza", "wip", "concept"}
 DRAFTS_AT_END = {"comments", "commented", "edits", "edited", "corrections", "corrected", "reviewed", "markup", "redline", "tracked", "changes", "notes"}
 ORDINALS = {"first", "second", "third", "fourth", "fifth", "rough", "early", "1st", "2nd", "3rd", "last", "very"}
 NUMBERED = {"v", "ver", "vers", "version", "versao", "rev", "revision", "r"}
@@ -35,7 +35,7 @@ GENERAL = set("""letter letters note notes report reports meeting budget resume 
 SERIES = {"invoice", "invoices", "receipt", "receipts", "statement", "statements", "payslip", "paystub", "bill", "bills", "ticket", "tickets", "minutes", "agenda", "newsletter", "newsletters", "timesheet", "order", "quote", "factura",
           "fatura", "rechnung"}             # each is a thing of its own, however alike the names are
 
-BACKED_UP = re.compile(r"back ?up|(?<![a-z])bak(?![a-z])|snapshot|time ?machine", re.I)
+BACKED_UP = re.compile(r"back ?up|(?<![a-z])bak(?![a-z])|snapshot|time ?machine|" + SAVED, re.I)
 ARCHIVED = re.compile(r"^(the )?(archives?|archived|attic|inactive|retired|(old|older|past|finished|closed)( stuff| files| work| projects| documents| papers| things)?)([ _-]*(\d{4}([ _-]\d{2,4})?)?)$|(?<![a-z])archived?$", re.I)
 FOR_DRAFTS = re.compile(r"^(drafts?|(old|older|previous|earlier) (versions?|drafts?)|versions?|superseded|working( files| copies| drafts)?|wip|borradores|rascunhos|entw\u00fcrfe)$", re.I)
 FOR_FINALS = re.compile(r"^(finals?|final (versions?|drafts?|files)|finished|published|submitted|as published)$", re.I)
@@ -81,7 +81,12 @@ class Name:
                 continue
             after, before = words[i + 1] if i + 1 < len(words) else "", words[i - 1] if i else ""
             follow = digits(i)
-            if w in NUMBERED and follow:
+            letter = w in ("rev", "revision") and not follow and i + 1 < len(words) and len(after) == 1 and "a" <= after <= "z"        # drawings go by "rev A", "rev B"
+            if letter:
+                signs.add("numbered")
+                drop.add(i + 1)
+                self.number = (ord(after) - 96,)
+            elif w in NUMBERED and follow:
                 signs.add("numbered")
             elif w in FINALS and after not in NOT_FINAL_BEFORE and before not in NOT_FINAL_AFTER and (w != "finals" or not after):
                 signs.add("final")
@@ -143,7 +148,7 @@ class Folders:
         count = len(where.names)
         self.place, self.path = [""] * count, [""] * count
         self.backup, self.archive, self.sign, self.project = bytearray(count), bytearray(count), [None] * count, array("I", bytes(4 * count))
-        self.names, self.clouds, self.year = where.names, set(), [None] * count
+        self.names, self.above, self.clouds, self.year = where.names, where.parents, set(), [None] * count
         for v in range(1, count):
             up, name = where.parents[v], where.names[v]
             if not up:
@@ -200,7 +205,7 @@ def apply(labelled, clouds=None, computers=None, reads=None):
     places = labelled.codes["where"]
     _kept(labelled, folders, places)
     units = _units(labelled, folders, places, reads or {})
-    families, alone = _families(units)
+    families, alone = _families(units, _side_by_side(units, folders))
     role, work = Facet(ROLE, "Role", "Is it finished, in progress, or only kept?"), Facet(WORK, "Work", "Which piece of work is it a version of?")
     roles, works, why = labelled.blank(), labelled.blank(), array("B", bytes(len(labelled)))
     texts = [""]
@@ -331,7 +336,23 @@ def _units(labelled, folders, places, reads):
     return found
 
 
-def _families(units):
+def _side_by_side(units, folders):
+    """
+    Pairs of folders that hold files of the same names because they are for two people, classes or clients, such as "Iris" and "Otis": side by side, with at least three such
+    names and no word in common. A folder and its older copy, such as "Plans" and "Plans old", have one.
+    """
+    named, shared = {}, Counter()
+    for u in units:
+        if u.project and not u.sign and not u.number:
+            named.setdefault((u.name.bare, u.ext), set()).add(u.project)
+    for some in named.values():
+        if 2 <= len(some) <= 20:
+            shared.update((a, b) for a in some for b in some if a < b and folders.above[a] == folders.above[b])
+    words = lambda v: set(_TOKEN.findall(plain(folders.names[v])))  # noqa: E731
+    return {pair for pair, n in shared.items() if n >= 3 and folders.above[pair[0]] and not words(pair[0]) & words(pair[1])}
+
+
+def _families(units, beside=frozenset()):
     groups, alone, families = {}, [], []
     for u in units:
         groups.setdefault((None if u.name.strong else u.scope, u.name.key), []).append(u)
@@ -344,17 +365,19 @@ def _families(units):
         else:
             parts = {"": group}
         for some in parts.values():
-            (families if _is_family(some) else alone).append(some)
+            (families if _is_family(some, beside) else alone).append(some)
     return families, [u for some in alone for u in some]
 
 
-def _is_family(some):
+def _is_family(some, beside=frozenset()):
     if len(some) < 2 or not some[0].name.key and not any(u.sign for u in some):
         return False
     signed = sum(bool(u.sign or u.number) for u in some)
     if len(some) > 40 and signed * 2 < len(some):           # a row of alike files, and no versions
         return False
     if not signed and _repeats(some):
+        return False
+    if not signed and len({u.name.bare for u in some}) == 1 and any((a.project, b.project) in beside for a in some for b in some):
         return False
     exported = any(u.ext == "pdf" for u in some) and any(u.ext != "pdf" for u in some) and len({u.name.bare for u in some}) == 1
     series = set(some[0].name.key) & SERIES
@@ -406,7 +429,11 @@ def _judge(family, folders, give):
         best = max(family, key=lambda u: (u.number if len(numbered) == len(family) else (), u.day if u.day is not None else -10**6, u.number))
         give(best, LATEST, "The newest of its versions. Nothing says that it is finished.")
         for u in family:
-            if u is not best:
+            if u is best:
+                continue
+            if u.ext != best.ext and u.name.bare == best.name.bare and None not in (u.day, best.day) and abs(u.day - best.day) <= SOON:
+                give(u, LATEST, "The newest version in another format.")         # a drawing and its PDF
+            else:
                 give(u, WORKING, "There is a newer version.")
         return best.name.title
     chosen, called, printed = grounds(best)

@@ -1,14 +1,16 @@
 # organize-me
 
 Many ways to see the same files. organize-me lists the files on your drives, tells the ones that are yours from the ones you
-could get again, and draws maps of how yours could be organized. Your files stay where they are, unchanged.
+could get again, and draws maps of how yours could be organized. You choose the one you want, and that is where organize-me ends: it shows how your files are and how they could be, and never moves them.
 
-![Four maps of the same files: where they are now, originals with a backup and a selection, by people, and by parts of a life](docs/maps.png)
+**organize-me works alongside an AI desktop app and can't start without one.** Today that is the [Claude desktop app](https://claude.com/download), with a paid plan: Claude runs organize-me for you.
+
+![Five maps of the same files: where they are now, originals with a backup and a selection, fast and slow storage, by people, and by parts of a life](docs/maps.png)
 
 *An invented person's files: where they are now, how they would look with a backup, and folders that they could live in.*
 
 ## Start
-You need a computer with your files, the [Claude desktop app](https://claude.com/download) and a paid Claude plan. No terminal, no server, no key.
+You need a computer with your files, the Claude desktop app and a paid Claude plan. No terminal, no server, no key.
 
 1. **Get this folder.** On its GitHub page choose Code, then Download ZIP, and open the ZIP file. If you use git, clone it.
 2. **Open it in Claude.** In the app's Code tab choose Local, not Cloud, and open the folder.
@@ -28,6 +30,7 @@ The steps that Claude follows are in [docs/steps.md](docs/steps.md).
 - `taken` reads the first 200 KB of each photo of yours once, on your computer, for the day that the camera wrote there.
 - It never opens a file that lies inside a zip or another packed file. It goes by the name, folder, size and date of the zip, and by the list of names that it holds.
 - It looks into a mail archive only as far as it takes to say what that one file is: whose mail, from which years, about what.
+- For a drive that doesn't say whether it is solid or spins, `speed` times 24 reads of 4 KB in large files and keeps only the times.
 - It leaves closed what it knows as keys, saved logins, cookies, wallets, password stores, message databases or browser profiles (also those of the browsers built into other programs). It never opens files that are only in the cloud.
   Most of these are known by name or place. One with an ordinary name is known only by its first 4 KB, which your computer reads once and doesn't keep. Not every such file can be recognised, so close a folder yourself if it holds secrets.
 - Records about other people stay closed until you decide: files that look like the health record of a patient, or like records about pupils, clients or employees. Their text is not kept, not described and not given to Claude. They are only
@@ -36,6 +39,8 @@ The steps that Claude follows are in [docs/steps.md](docs/steps.md).
 - Before Claude reads the text of files, it looks over the names of their folders. Those that suggest other people's or an employer's work, such as papers to grade, applications or clients, stay back until you decide, and you are asked once for each.
   A name can hide what is inside, so say so if you know of such a folder. The steps that show Claude small pictures leave out these folders too, but don't ask about new ones.
 - A Google Drive is listed by names, folders, sizes and dates only, when you ask for it. Claude's Google Drive connector gives that list, so it goes to Claude. No file there is opened, and the steps tell Claude not to ask the connector for contents.
+- A phone is listed only when you ask for it, and only by names, folders, sizes and dates.
+- It notes which processors and graphics each computer and phone has, for one line at the top of the maps, and no serial number.
 - One job runs at a time, reading one thing after another, so an old slow drive is not overloaded.
 - It leaves the drive alone from 02:30 to 06:00, when backups often run. `--pause` changes that.
 - Everything it writes is in one work folder, which stays under 5 GB. A million files take about 130 MB.
@@ -104,6 +109,18 @@ other files. A newer list takes the place of the older one. [docs/steps.md](docs
 
 If Google's or Microsoft's own app shows your cloud drive as a folder on the computer, that folder can be linked and listed like any other. The maps know it as Google Drive, OneDrive, Dropbox or iCloud Drive.
 On Windows, Google's app doesn't say which files are only in the cloud, so organize-me opens none on the drive that it shows.
+
+## Your phone too
+An iPhone, iPad or Android phone on a cable joins the maps like one more computer:
+
+```
+python3 -m organize_me phone --work /path/to/work
+```
+
+It lists names, folders, sizes and dates of the photos, videos and other files that the phone shows to a computer. Nothing on the phone is opened, copied off or changed. Photos that are on a computer too count as copies, so the maps show which ones are only on the phone.
+What a phone keeps to itself, such as messages and the files of most apps, can't be listed. The maps show how much room it takes, and say about how many photos are only in iCloud. An Android phone on a Mac needs a small program from Google. [docs/phones.md](docs/phones.md) has the details for each phone and system.
+
+To see it with an invented couple's phones, run `python3 examples/invented/phones.py private/phones`.
 
 ## Finished, in progress, or only kept
 The maps get three more ways to group, from names, folders, dates and places alone:
@@ -175,9 +192,11 @@ NIST's National Software Reference Library. About one unknown file in 10,000 mat
 The page can't write to your disk by itself, so it keeps your marks in the browser. Press **Save for Claude** and say "use my marks". Claude runs `marks`, and they
 then hold for new maps and other drives too. To try it on four invented computers, see [computers.py](examples/invented/computers.py).
 
-The result is one file that other programs can read: [INVENTORY.md](INVENTORY.md).
+The result is one file that other programs can read: [INVENTORY.md](INVENTORY.md). Other programs can also hand in a list of files: [LISTS.md](LISTS.md) has the format, and `join` takes it in.
 
 ## Not done yet
+- The description of a chosen map was tried on invented files only, with up to 2 million of them, and no assistant has carried one out yet. For files in a photo library it names the library and not each file. It doesn't say whether a new path is too long for a system.
+- Phones were tried only on invented ones: a stand-in for Apple's service and one for `adb`, both on Linux. No real phone has been listed yet, and the way through Windows' own view was tried with made-up answers only.
 - Reading what is in the files, and the names suggested from it, have been tried almost only on invented files. Looking at pictures has been tried only on drawn ones, and only on Linux. A small model for descriptions has not run yet, only a stand-in. The design and the trials are in [docs/understanding.md](docs/understanding.md).
 - Download marks are read from the `._` files on exFAT and network drives, not yet from a Mac's or a PC's own disk.
 - The list of published files has been tried with an invented list only, not with the real download.
@@ -187,6 +206,9 @@ The result is one file that other programs can read: [INVENTORY.md](INVENTORY.md
 - Tried on a real Google Drive, by names, sizes and dates. Files that others shared are not tried yet, and nothing promises that Google's list is complete. Other cloud accounts can be listed only as folders on a computer.
 - Which disk a folder lies on is asked from the computer once. That was tried on Linux only: for a Mac and for Windows with made-up answers. Where it can't be told, folders of one computer count as one drive, and the map says so.
 - The size and free space of drives are asked again each time a folder is listed or maps are made. That was tried on Linux only: for a Mac with made-up answers, for Windows not at all.
+- Which processors and graphics a computer has was asked on Linux only. For a Mac, Windows and phones it was tried with made-up answers. A drive that was plugged into two kinds of computers, such as a Mac and a PC, counts twice, because each names it differently.
+- What kind of drive a folder lies on, and so its speed, was asked on Linux only, and there on a virtual computer that doesn't know. For a Mac and for Windows it was tried with made-up answers. Timing small reads was not tried on a real spinning disk.
+- Better formats were worked out for invented drives only. The room is worked out from listed files, and no drive was formatted to check it.
 - The signs for the curated selection were tried on invented files only.
 - Versions are linked by name. What is in the files is not compared for that.
 - A finished folder is not listed again by itself. `refresh FOLDER` compares that one folder with the disk: files that are gone leave the list, new ones come in, and labels, readings and marks of the others stay.
@@ -204,13 +226,24 @@ into another order and the boxes regroup. A box tells you where its files are no
 When files have been read, a box also shows what they are, and **Names** shows them under four naming systems. No file is renamed.
 Copies count once unless you untick that. The steps for Claude are in [docs/facets.md](docs/facets.md).
 
-Two maps are always there, whoever you are:
+Each map has a title, a motto, a sentence and a small picture of the idea, drawn from your own files, so nobody has to know what a treemap is. **Watch a few files move** shows how some of them would get there from today's folders.
+The maps in the middle of the page are imagined for you, and none is the right one. A student gets other maps than a family or a workshop.
+
+Under the page's title, one line sums up what the maps can cover: the processors, graphics and drives that you own, and the room you rent in the cloud. For example:
+
+> **Owned:** 60 GHz (3 of 4 CPUs), 8.8 THz (3 of 4 GPUs), 6.0 TB (6 drives) **Rented:** 100 GB
+
+A click shows each part. For processors, every core counts with the clock that all of them can hold. For graphics, every shading unit counts with its clock, which is about half of the FLOPS that makers name. These say how much there is, not how fast a program runs.
+A drive counts once, also when several computers show it. What isn't known yet is said, as in "3 of 4". The clocks of graphics come from a list of usual cards (`organize_me/graphics.tsv`), which [dbgpu](https://github.com/painebenjamin/dbgpu) collected.
+
+Three maps are always there, whoever you are:
 - **Where they are now:** every listed file in the folder where it lies today, on all your drives.
   Each drive is drawn as large as it is, with its free space, so a box always shows its share of the whole drive. What is in use but not listed is a block of its own, and so is the room lost because
   a file takes up whole blocks: on some drives a tiny file takes 1 MB or more. Volumes that share their free space, as on a Mac, are one drive. Look inside a drive to see only its files, or hide the free space with the switch.
   The size of a cloud drive isn't known, so it is drawn as large as its files.
-- **Originals, backup and curated selection:** how it would look if every file of yours were on two drives, and your best work once more in a small selection. Copies that exist are colored. What is only suggested is gray with a dashed line,
-  even the whole second drive if you have only one. A copy in Google Drive counts, but is shown as likely, because Google gives no fingerprint to prove it. A second folder on the same disk doesn't count: it would break together with the first.
+- **Originals, backup, selection:** how it would look if every file of yours were in two places, so that a fire or a theft leaves one copy, and your best work once more in a small selection. Copies that exist are colored. What is only suggested is gray with a dashed line,
+  even the whole second place if you have only one. A second drive in the same place counts as partly safe: it helps when a drive breaks, and no more. A copy in Google Drive counts as another place, but is shown as likely, because Google gives no fingerprint to prove it.
+  organize-me can't see where a drive is, so it takes all your drives and computers to be in one place, and clouds in another. If you keep one at work or with family, choose **Elsewhere** beside the map, or tell Claude (`place "SPARE DISK" elsewhere`). A second folder on the same disk doesn't count: it would break together with the first.
   Files that are generally downloadable get no backup and no place in the selection. The map only suggests: organize-me copies nothing. Below it, bars show the room on each drive and whether the suggested copies would fit; a drive without enough free space is not suggested.
 
 The selection holds what looks like the final product of a lot of work, or was published or praised. Names, folders, dates, versions and what was read give the signs, such as eight drafts over three years, or your own name as the author of a paper. A folder called "Portfolio" is one sign among several, and says little when hundreds of files lie in it. The selection stays small, at most 100 files that nobody asked for. Each file says why it was
@@ -221,7 +254,34 @@ python3 -m organize_me selection --work /path/to/work               # the 150 fi
 python3 -m organize_me selection answers.jsonl --work /path/to/work # {"file": 12, "answer": "in", "reason": "Her first book."}
 ```
 
-To see both maps with an invented person's three drives, run [drives.py](examples/invented/drives.py).
+- **Fast, middle and slow storage:** what is used most belongs on the storage beside the processor, and what is only kept does just as well on a slow disk. Each file is in the speed it probably needs, and its color says whether it is there today.
+  Fast is the solid drive (SSD) inside the computer, middle is another solid drive, and slow is a spinning disk, the network or an old cable. Clouds and phones are named as such. What a file needs goes by when it was last changed, what kind it is, its size and what it belongs to: a software project
+  or a film in the making stays together with all it uses. It never suggests more for a drive than fits on it. When a file was last *opened* isn't used, because computers note that too rarely, and backups change it. It is a guess about whole folders, not a verdict on single files.
+
+Some drives don't say what they are, above all in a box on a USB cable. The map then says so instead of guessing. `speed` settles it: it times 24 tiny reads in large files of that drive and keeps only the times. You can also just say it:
+
+```
+python3 -m organize_me speed --work /path/to/work                        # the speed of each drive, and which are not known
+python3 -m organize_me speed "/Volumes/OLD DRIVE" --is disk --work /path/to/work    # or --is ssd; your word wins
+```
+
+A drive also has a **file system**, or format, such as APFS, NTFS or exFAT. Click a drive on "Where they are now" to see what its format means: which computers can write to it, the largest file, and the room lost to large blocks. Where another format clearly helps, one more map appears, **Drives in a better format**:
+the drives as they could be, how much room that would win, which of your computers could still use them, and whether there is room elsewhere for their files in the meantime. Formatting erases a drive. organize-me only shows this and formats nothing.
+
+To see the first two maps with an invented person's three drives, run [drives.py](examples/invented/drives.py). For speeds and formats, [speeds.py](examples/invented/speeds.py) has five invented sets of computers.
+
+### Choose one
+There is one way your files are today, and one way you want them to be. **Choose this map** on any map that you could want makes it the second one, also on an arrangement that you dragged together yourself. You can change your mind at any time.
+The page then says what would be different, what isn't decided and what isn't known, and saves a description of both states as one ZIP file:
+- `START HERE.md`: a short summary in plain words, with what is unknown or only suggested.
+- `changes.csv`: every file that would be somewhere else, or copied once more, with its place today and then.
+- `not-decided.csv`: further copies of files that the map shows once, and libraries or projects that belong together but that the map spreads out.
+- `stays.csv`: every file that stays, and why.
+
+For storage speed, the lists say which kind of storage a file would be on, in the folder it is in today, and only for files that wait on slower storage than they need. For drives in a better format, every file stays, and the summary says what each drive would gain and that formatting erases it.
+
+**organize-me ends there.** Getting from today to the map you chose is outside its scope: it writes no script, and it never moves, copies, deletes or formats anything. Give the description to whoever helps you with that, such as Claude, Gemini, ChatGPT or a person you trust.
+It is private, because it holds the names and folders of your files, and whoever gets it can read them. Files that look like keys or saved logins are counted in it, but not named.
 
 ## License
 [CC0](LICENSE.md): do what you like with it.

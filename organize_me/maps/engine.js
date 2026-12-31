@@ -297,8 +297,10 @@ const Engine = (() => {
    *
    * When copies count once, a file whose copies are in two boxes is one file of the group around
    * them. Its area is in both boxes, so `value` counts it twice there, but `files` and `bytes` don't.
+   *
+   * `into`, when given, takes all groups as `nodes` and for each file the number of its group as `cur`, -1 when it isn't kept.
    */
-  function group(data, path, measure, keep) {
+  function group(data, path, measure, keep, into = null) {
     const n = data.n;
     const cur = new Int32Array(n);
     if (keep) for (let i = 0; i < n; i++) if (!keep[i]) cur[i] = -1;
@@ -366,6 +368,7 @@ const Engine = (() => {
       if (g.to > p.to) p.to = g.to;
     }
     for (const g of nodes) g.kids.sort((a, b) => b.value - a.value || b.files - a.files || a.v - b.v);
+    if (into) Object.assign(into, { nodes, cur });
     return nodes[0];
   }
 

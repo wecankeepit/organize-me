@@ -48,8 +48,14 @@ class Labelled:
         self.rank = array("H")
         self.second = array("B")      # 1: another name of a file that is here already, on the same disk
         self.drives = []              # the drives under the listed folders with their room; space.py
+        self.speed = None             # what the maps say about the speeds of storage; speed.py
+        self.owned = None             # what the person owns and rents, in a line; power.py
         self.keeping = None           # originals, backup and curated selection
         self.names = []
+        self.broken = {}              # names with a line break in them, which `names` shows with a space
+        self.online = set()           # files of which only a placeholder is here
+        self.pieces = []              # folders that have to stay in one piece, as codes of `where`: software projects and collections
+        self.listed = {}              # for each folder on the maps, the day of its list
         self.addresses = {}
         self.computers = {}    # for folders on other computers
         self.coverage = None   # which folders the maps cover, and which not yet
@@ -177,6 +183,8 @@ def label(rows, facets, last_year=None, roots=None, dates=None, clocks=None):
         out.day.append(NO_DAY if day is None else day)
         out.whose.append(answer)
         out.secret.append(1 if row["secret"] else 0)
+        if "\n" in name:
+            out.broken[len(out.names)] = name
         out.names.append(name.replace("\n", " "))
         groups.append(-1 if copy is None else copy)
         if copy is not None:
@@ -214,9 +222,9 @@ def _share(members, columns, weak, refused):
 
 def _versions(out, db, found, work):
     """The role of each file, the work it is a version of, and the places that have a copy of it."""
-    from .. import closed, cloud, keeping, repeats, space, versions          # it uses the facets, so it can't be loaded before them
+    from .. import closed, keeping, power, reform, repeats, space, speed, versions          # it uses the facets, so it can't be loaded before them
     computers = dict(db.execute("SELECT id, computer FROM roots").fetchall())
-    listed = {r[0] for r in db.execute("SELECT root_id FROM joined WHERE source LIKE ?", (cloud.SOURCE + "%",))} if several.has(db, "joined") else ()
+    listed, no_way_in = several.closed_here(db, phones=False), several.closed_here(db)
     clouds, on = {name: computers[id] for id, (name, _, _) in found.items() if id in listed}, {name: computers[id] for id, (name, _, _) in found.items()}
     versions.apply(out, clouds, on,
                    {r[0]: (r[1], r[2]) for r in db.execute("SELECT file_id, hash, whole FROM reads WHERE hash IS NOT NULL")})
@@ -224,11 +232,30 @@ def _versions(out, db, found, work):
     likely = {r[0] for r in db.execute("SELECT file_id FROM copies WHERE evidence = 'likely'")}
     for id in listed:
         likely.update(r[0] for r in db.execute("SELECT f.id FROM files f JOIN dirs d ON d.id = f.dir_id JOIN copies c ON c.file_id = f.id WHERE d.root_id = ?", (id,)))
-    repeats.apply(out, db, likely, closed.Rules(db, work).folders(), listed)
+    repeats.apply(out, db, likely, closed.Rules(db, work).folders(), no_way_in)
     known = {found[r[0]][0]: r[1] for r in db.execute("SELECT root_id, disk FROM disks") if r[0] in found} if several.has(db, "disks") else {}
     picks = {r[0]: tuple(r)[1:] for r in db.execute("SELECT f.id, p.answer, p.who, p.reason FROM picks p JOIN dirs d ON d.root_id = p.root_id AND d.path = p.folder JOIN files f ON f.dir_id = d.id AND f.name = p.name")} if several.has(db, "picks") else {}
     out.drives = space.drives(db, found)
-    return lambda: keeping.apply(out, clouds, on, known, likely, picks, out.drives)
+    speed.apply(out, db, clouds, on, found)
+    out.owned = power.total(db, found, out.drives, keeping.drives_of(out, clouds, on, known)[0])
+    reform.apply(out, db)
+    homes = {found[r[0]][0]: r[1] for r in db.execute("SELECT root_id, place FROM homes") if r[0] in found} if several.has(db, "homes") else {}
+    return lambda: keeping.apply(out, clouds, on, known, likely, picks, out.drives, homes, {computers[id] for id in no_way_in - listed})
+
+
+def _in_one_piece(out, db, roots):
+    """What somebody has to know who would arrange the files anew: folders whose files only work together or were chosen together, files that aren't really here, and the day of each list."""
+    from ..projects import Projects
+    inside = Projects(db).inside
+    tops = [(r["root_id"], r["path"]) for r in db.execute("SELECT id, parent_id, root_id, path FROM dirs") if r["id"] in inside and r["parent_id"] not in inside]
+    tops += [(p["root"], p["folder"]) for c in out.aside.collections for p in c["places"]]
+    where = out.facet("where")
+    codes = {where.path(c): c for c in range(1, len(where.names))}
+    found = (codes.get((roots[root], *(p for p in path.split("/") if p))) for root, path in tops)
+    out.pieces = sorted({c for c in found if c})
+    online = {r[0] for r in db.execute("SELECT id FROM files WHERE cloud = 1")}
+    out.online = {i for i, id in enumerate(out.ids) if id in online} if online else set()
+    out.listed = {roots[r[0]]: datetime.datetime.fromtimestamp(r[1]).strftime("%Y-%m-%d") for r in db.execute("SELECT id, finished FROM roots WHERE finished IS NOT NULL") if r[0] in roots}
 
 
 def label_inventory(path, facets):
@@ -256,6 +283,7 @@ def label_inventory(path, facets):
         lay_out = _versions(out, db, found, work)
         aside.apply(out, db, roots, work)           # it may put more files on the maps
         lay_out()
+        _in_one_piece(out, db, roots)
         return out
     finally:
         db.close()

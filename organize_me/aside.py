@@ -148,7 +148,7 @@ def _sign(name, ext, kind, size, folder, rule):
 
 
 def _collected(labelled, aside, db, rows):
-    """Every collection becomes one value in each facet but `where` and the number of copies, so that it is one box on each map."""
+    """Every collection becomes one value in each facet but `where`, the number of copies and what belongs to drives, so that it is one box on each map."""
     if not rows:
         return
     given = {(r["root_id"], r["folder"]) for r in db.execute("SELECT root_id, folder FROM answers WHERE answer = 'collected'")}
@@ -171,7 +171,7 @@ def _collected(labelled, aside, db, rows):
         names.setdefault(name_of(root, path), []).append(i)
         places.setdefault(name_of(root, path), set()).add(path_of[root, path] if (root, path) in path_of else path_of.setdefault((root, path), places_of(root, path)))
     theirs = labelled.facet("whose")
-    facets = [f for f in labelled.facets if f.id not in ("whose", "where", "times")]
+    facets = [f for f in labelled.facets if f.id not in ("whose", "where", "times", "pace", "speed", "fit", "format")]
     for name in sorted(names):
         codes = {f.id: f.code((KEPT + name,)) for f in facets}
         for i in names[name]:

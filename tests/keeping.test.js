@@ -18,9 +18,9 @@ test("what the person adds or takes out changes only the selection", () => {
 
 test("a box is gray only when nothing in it exists", () => {
   const t = Keeping.tally({ n: 4, ...base }, base.parents);
-  assert.deepEqual(t.all[1], [2, 1, 0]);
-  assert.deepEqual(t.own[3], [1, 0, 0]);
-  assert.deepEqual([[0, 0, 3], [1, 0, 9], [1, 5, 1], [0, 0, 0]].map(Keeping.kindOf), ["planned", "there", "likely", "there"]);
+  assert.deepEqual(t.all[1], [2, 1, 0, 0, 0]);
+  assert.deepEqual(t.own[3], [1, 0, 0, 0, 0]);
+  assert.deepEqual([[0, 0, 3], [1, 0, 9], [1, 5, 1], [0, 0, 0], [1, 0, 0, 0, 5]].map(Keeping.kindOf), ["planned", "there", "likely", "there", "near"]);
 });
 
 test("the room of a drive counts copies that exist by size and suggested ones in whole blocks", () => {
@@ -34,4 +34,17 @@ test("folders with one folder in them become one box", () => {
   const root = { v: 1, kids: [{ v: 2, kids: [{ v: 3, kids: [leaf] }] }] };
   const [box] = Keeping.squash(root, (g) => base.names[g.v]).kids;
   assert.deepEqual([box.title, box.v, box.kids.length], ["Disk / Users / ada", 4, 0]);
+});
+
+test("a copy in the same place is only half a backup", () => {
+  // Files 0 to 3 are originals on the disk; 4 is a copy of 0 on the spare one, 5 a likely copy of 1 in a cloud, 6 a copy of 2 on both; 3 is only suggested there.
+  const rows = { files: [0, 1, 2, 3, 4, 5, 6, 7, 3], spots: [1, 1, 1, 1, 2, 3, 2, 3, 2], states: [0, 0, 0, 0, 0, 1, 0, 0, 2] };
+  const origin = (f) => ({ 4: 0, 5: 1, 6: 2, 7: 2 })[f] ?? f;
+  const drive = (v) => ["", "disk", "spare", "cloud"][v];
+  const said = (place) => {
+    const { safe, near } = Keeping.safety(rows, 8, origin, drive, place);
+    return [[...safe].slice(0, 4), [...near]];
+  };
+  assert.deepEqual(said((d) => (d === "cloud" ? "cloud" : "here")), [[1, 2, 3, 0], [0, 0, 0, 0, 1, 0, 1, 0, 0]]);
+  assert.deepEqual(said((d) => d), [[3, 2, 3, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0]]);
 });

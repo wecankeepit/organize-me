@@ -15,6 +15,7 @@
   <div class="who">
     <h1 id="title"></h1>
     <p id="count" role="status">Opening the map…</p>
+    <details id="owned" hidden><summary></summary><ul></ul></details>
     <button id="find-work" hidden></button>
     <button id="check" hidden></button>
     <button id="covers" hidden>Which folders these maps cover, and which not yet</button>
@@ -37,11 +38,14 @@
 
 <main id="works" hidden></main>
 
+<main id="future" hidden></main>
+
 <main id="keeping" hidden>
   <nav class="maps" aria-label="Maps"></nav>
-  <p class="says"></p>
+  <section class="telling" aria-label="What this map shows"></section>
   <div class="bar">
     <nav class="crumbs" aria-label="Where you are in the map"></nav>
+    <button class="choose"></button>
     <div class="legend" aria-hidden="true"></div>
     <div class="choice" role="group" aria-label="What a box's size means"></div>
   </div>
@@ -55,12 +59,14 @@
 
 <main id="explore" hidden>
   <nav id="maps" class="maps" aria-label="Maps"></nav>
+  <section id="telling" class="telling" aria-label="What this map shows"></section>
   <div class="path">
     <div id="path" class="row" role="group" aria-label="How the files are grouped, outermost first"></div>
     <div id="palette" class="row" role="group" aria-label="Other ways to group"></div>
   </div>
   <div class="bar">
     <nav id="crumbs" class="crumbs" aria-label="Where you are in the map"></nav>
+    <button class="choose"></button>
     <div id="naming" class="choice" role="group" aria-label="Which names are shown"></div>
     <div id="sizes" class="choice" role="group" aria-label="What a box's size means"></div>
   </div>
@@ -76,8 +82,11 @@
 {{engine}}
 {{aside}}
 {{space}}
+{{speed}}
 {{works}}
+{{telling}}
 {{keeping}}
+{{handover}}
 {{page}}
 </script>
 </body>

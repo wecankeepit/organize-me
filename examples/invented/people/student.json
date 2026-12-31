@@ -1,0 +1,21 @@
+{
+  "facets": [
+    {"id": "course", "name": "Course", "asks": "Which class is it for?", "values": [
+      {"name": "Year 1/Biology 101", "words": ["biology 101", "campbell biology"]}, {"name": "Year 1/Statistics 110", "words": ["statistics 110", "intro to r"]},
+      {"name": "Year 1/Intro to Film", "words": ["intro to film", "short film"]}, {"name": "Year 1/Chemistry 120", "words": ["chemistry 120"]},
+      {"name": "Year 2/Genetics 210", "words": ["genetics 210", "gene drives"]}, {"name": "Year 2/Data Lab 240", "words": ["data lab 240"]}, {"name": "Year 2/Ethics 205", "words": ["ethics 205", "ethics of ai"]}]},
+    {"id": "job", "name": "What it is for", "asks": "What do you do with it?", "values": [
+      {"name": "To learn from", "words": ["lectures", "syllabus"]}, {"name": "To learn from", "folders": ["Downloads"], "kinds": ["document"]}, {"name": "My notes", "words": ["notes"]},
+      {"name": "To hand in", "words": ["essay", "problem sets", "project", "short film"]}, {"name": "To remember", "folders": ["Pictures"]},
+      {"name": "To sort out or delete", "folders": ["Desktop"], "words": ["screenshot"]}, {"name": "To sort out or delete", "folders": ["Downloads"], "kinds": ["photo"]}, {"name": "Life admin", "folders": ["Documents/Admin"]}]},
+    {"id": "side", "name": "Side of life", "asks": "Study, work or friends?", "values": [
+      {"name": "Study", "folders": ["Documents/Uni", "Movies/short film"]}, {"name": "Study", "folders": ["Downloads"], "kinds": ["document"]}, {"name": "Friends and halls", "words": ["halls", "climbing"]},
+      {"name": "Jobs and money", "words": ["lido", "budget", "loan", "cv", "tenancy"]}, {"name": "Loose ends", "folders": ["Desktop"]}, {"name": "Loose ends", "folders": ["Downloads"], "kinds": ["photo"]}]}
+  ],
+  "maps": [
+    {"name": "A shelf per course", "motto": "Exam week, sorted in advance.", "says": "One folder for each class, with lectures, your notes and what you handed in side by side.", "path": ["course:2", "job"], "only": "course", "size": "files"},
+    {"name": "Use it, or lose it", "motto": "What is this file for?", "says": "Files by what you do with them: learn from, hand in, remember, or clear out.", "path": ["job", "when:2"], "size": "files"},
+    {"name": "Study, work, friends", "motto": "Three lives on one laptop.", "says": "Keeps classes, the job at the lido and friends out of each other's way.", "path": ["side", "kind"], "size": "files"},
+    {"name": "Term by term", "motto": "Your two years, month by month.", "says": "Each year opens on its months, and each month on what you were busy with.", "path": ["when:2", "side"], "size": "files"}
+  ]
+}

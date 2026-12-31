@@ -15,7 +15,7 @@ sys.path[:0] = [str(REPO), str(REPO / "tests")]
 import tidy  # noqa: E402,F401
 from test_reader import run as quietly  # noqa: E402
 from test_pictures import bmp  # noqa: E402
-from organize_me import closed, contents, disks, inventory, keys, known, naming, pictures, read, reader, scan, taken, work  # noqa: E402
+from organize_me import closed, contents, disks, inventory, keys, known, media, naming, pictures, read, reader, scan, taken, work  # noqa: E402
 
 touched = None          # while this is a list, every file or program that this process opens is written into it
 
@@ -73,7 +73,7 @@ class Closed(unittest.TestCase):
         for n in range(120):
             self.put("%s/node_modules/some/lib%d.js" % (folder, n), own + "// %d\n" % n * 200)
 
-    STEPS = (("run",), ("copies",), ("look",), ("known",), ("taken",), ("describe", "--count", "200"), ("describe", "--series", "9"), ("next", "--count", "200", "--worth", "0"),
+    STEPS = (("run",), ("copies",), ("look",), ("speed",), ("known",), ("taken",), ("describe", "--count", "200"), ("describe", "--series", "9"), ("next", "--count", "200", "--worth", "0"),
              ("next", "--check", "20"), ("pictures", "--count", "60", "--worth", "0"), ("pictures", "--check", "20"), ("maps", "--invented"))
 
     def each_step(self):
@@ -126,7 +126,7 @@ class Closed(unittest.TestCase):
         openers = {
             "copies": lambda p: read.pieces(p, os.path.getsize(p)), "contents": lambda p: contents.look_inside(p, os.path.getsize(p), "txt"),
             "taken": lambda p: taken.in_photo(p, os.path.getsize(p)), "pictures": lambda p: pictures.small(p, os.path.getsize(p), "bmp", self.work),
-            "pages": lambda p: pictures.page(p, os.path.getsize(p), self.work), "known": lambda p: known._fingerprint(job, p, os.path.getsize(p))}
+            "pages": lambda p: pictures.page(p, os.path.getsize(p), self.work), "known": lambda p: known._fingerprint(job, p, os.path.getsize(p)), "speed": lambda p: media.one_read(p, os.path.getsize(p), 0)}
         with work.Job(self.work, "test", say=lambda _: None) as job:
             for name, opener in openers.items():
                 for path in ("shut/letter.txt", "shut/scan1.bmp", "shut/project/.git/config", "Launcher/web/Cookies", "Launcher/web/GPUCache/data", "open/id_rsa"):
@@ -150,7 +150,7 @@ class Closed(unittest.TestCase):
     def test_every_file_is_opened_through_the_guard(self):
         """Whoever finds a file's place on the disk must be known here, and be tried in the two tests above."""
         uses = {p.name for p in (REPO / "organize_me").rglob("*.py") if re.search(r"(?<!def )\bdisk_path\(", p.read_text("utf-8"))}
-        self.assertEqual(uses, {"scan.py", "read.py", "known.py", "taken.py", "reader.py", "looking.py", "describe.py", "refresh.py"})
+        self.assertEqual(uses, {"scan.py", "read.py", "known.py", "taken.py", "reader.py", "looking.py", "describe.py", "refresh.py", "media.py"})
         opens = {p.name for p in (REPO / "organize_me").rglob("*.py") if re.search(r"\bos\.open\(", p.read_text("utf-8"))}
         self.assertEqual(opens, {"read.py"})
 

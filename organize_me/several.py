@@ -12,28 +12,31 @@ import time
 import zipfile
 from pathlib import Path
 
-from . import clock, closed, disks, inventory, marks, space
+from . import clock, closed, disks, inventory, marks, media, power, space
 from .facets.facts import FILE_NAME as READINGS
 from .work import Refused, folder_size
 
 ELSEWHERE = 2
 CLOUD = "cloud:"                # how `joined.source` begins for the list of a cloud drive, which belongs to no computer
+PHONE = "phone:"                # and for that of a phone, which any computer can list
 ABOUT_FILES = ("sorted", "copies", "reads", "looked", "proofs", "brought", "taken")
 PIECE = 1 << 20
 
 
 def pack(job):
-    """Writes this computer's own list into one file, small enough to carry, with the lists of cloud drives that are here. Returns its path."""
+    """Writes this computer's own list into one file, small enough to carry, with the lists of cloud drives and phones that are here. Returns its path."""
     own = job.db.execute("SELECT * FROM roots WHERE id NOT IN (SELECT root_id FROM joined)").fetchall()
-    drives = job.db.execute("SELECT r.* FROM roots r JOIN joined j ON j.root_id = r.id WHERE j.source LIKE ? ORDER BY r.id", (CLOUD + "%",)).fetchall()
+    drives = job.db.execute("SELECT r.* FROM roots r JOIN joined j ON j.root_id = r.id WHERE j.source LIKE ? OR j.source LIKE ? ORDER BY r.id", (CLOUD + "%", PHONE + "%")).fetchall()
     if not own and not drives:
-        raise Refused("There is no list of this computer's own files or of a cloud drive here yet. Use `run` first.")
+        raise Refused("There is no list of this computer's own files, a cloud drive or a phone here yet. Use `run` first.")
     left = [r["path"] for r in own if not r["finished"]]
     if left:
         raise Refused("Not everything has been listed yet: %s. Run `run` again first, so that no files are missing from the maps." % ", ".join(left))
     clock.keep(job.db)
     disks.keep(job.db)
     space.keep(job.db)
+    power.keep(job.db)
+    media.keep(job.db)
     name = "list-of-%s.zip" % (re.sub(r"[^\w-]+", "-", (own or drives)[0]["computer"]).strip("-") or "computer")
     job.db.commit()
     job.uses_drive = False
@@ -77,6 +80,7 @@ def _facts_alone(readings, path):
 def join(job, path, computer=None):
     """Takes in a packed list, or the inventory of another work folder. Returns (computer, files)."""
     path = Path(path)
+    from . import listed
     if path.is_dir():
         path = path / inventory.FILE_NAME
     if not path.is_file():
@@ -88,6 +92,10 @@ def join(job, path, computer=None):
         if zipfile.is_zipfile(path):
             with zipfile.ZipFile(path) as packed:
                 names = {i.filename: i for i in packed.infolist()}
+                if listed.NAME in names:        # from a program or another source that only lists
+                    if folder_size(job.work) + 2 * names[listed.NAME].file_size > job.limit * 0.95:
+                        raise Refused("With this list the work folder could pass its limit of %s GB. Allow more with --max-gb." % job.settings["max_gb"])
+                    return listed.take(job, path, computer)
                 if inventory.FILE_NAME not in names:
                     raise Refused("%s is not a list that `pack` made." % path)
                 wanted = [names[n] for n in (inventory.FILE_NAME, READINGS) if n in names]
@@ -121,11 +129,11 @@ def _take_in(job, path, facts, computer, who=None):
     try:
         away = {r["root_id"]: r for r in source.execute("SELECT * FROM joined")} if has(source, "joined") else {}
         roots = [dict(r) for r in source.execute("SELECT * FROM roots ORDER BY id") if r["id"] not in away]
-        # A cloud drive has one list, whichever computer it was made on.
+        # A cloud drive or a phone has one list, whichever computer it was made on.
         drives = [dict(r, path=away[r["id"]]["path"], at=away[r["id"]]["source_root"], who=away[r["id"]]["source"])
-                  for r in source.execute("SELECT * FROM roots ORDER BY id") if r["id"] in away and away[r["id"]]["source"].startswith(CLOUD)]
+                  for r in source.execute("SELECT * FROM roots ORDER BY id") if r["id"] in away and away[r["id"]]["source"].startswith((CLOUD, PHONE))]
         who = who or (hashlib.sha256(("%r %s" % (roots[0]["started"], roots[0]["path"])).encode()).hexdigest()[:16] if roots else "")
-        tables = {t for t in ("proofs", "marks", "places", "clocks", "taken", "disks", "room", "picks") if has(source, t)}
+        tables = {t for t in ("proofs", "marks", "places", "clocks", "taken", "disks", "room", "machines", "plans", "media", "picks") if has(source, t)}
         mine = db.execute("SELECT 1 FROM roots").fetchone()
         if not roots + drives or mine and marks.identity(db) == marks.identity(source):
             raise Refused("That is the list of this work folder itself." if roots + drives else "That list is empty.")
@@ -145,7 +153,7 @@ def _take_in(job, path, facts, computer, who=None):
             names.append(name)
             db.execute("DELETE FROM main.places WHERE source = ?", (who,))
         for r in drives:
-            here = db.execute("SELECT r.finished FROM main.joined j JOIN main.roots r ON r.id = j.root_id WHERE j.source = ?", (r["who"],)).fetchone()
+            here = db.execute("SELECT r.finished FROM main.joined j JOIN main.roots r ON r.id = j.root_id WHERE j.source = ? AND j.source_root = ?", (r["who"], r["at"])).fetchone()
             if here and here[0] and here[0] >= (r["finished"] or 0):
                 continue                # the list that is here is as new, or newer
             name_of_drive = _free_name(db, r["computer"], r["who"])
@@ -162,6 +170,11 @@ def _take_in(job, path, facts, computer, who=None):
         db.execute("DETACH DATABASE other")
         if facts:
             db.execute("DETACH DATABASE learned")
+
+
+def closed_here(db, phones=True):
+    """The numbers of the roots whose files no computer of the person's can open: those of cloud drives, and of phones."""
+    return {r[0] for r in db.execute("SELECT root_id FROM joined WHERE source LIKE ? OR source LIKE ?", (CLOUD + "%", (PHONE if phones else CLOUD) + "%"))} if has(db, "joined") else set()
 
 
 def has(db, table):
@@ -235,6 +248,12 @@ def _one(job, r, who, computer, tables, facts):
     db.execute("DELETE FROM main.room WHERE root_id = ?", (root,))
     if "room" in tables:
         db.execute("INSERT INTO main.room SELECT ?, pool, kind, total, free, block, listed, taken, measured FROM other.room WHERE root_id = ?", (root, r["id"]))
+    if "machines" in tables:    # an older program's list says nothing, and then what is known stays
+        db.execute("INSERT OR REPLACE INTO main.machines SELECT ?, facts FROM other.machines WHERE root_id = ?", (root, r["id"]))
+    if "plans" in tables:
+        db.execute("INSERT OR IGNORE INTO main.plans SELECT ?, bytes FROM other.plans WHERE root_id = ?", (root, r["id"]))
+    if "media" in tables:       # what the person said here of that drive outlives a newer list that knows less
+        db.execute("INSERT OR REPLACE INTO main.media SELECT ?, kind, link, how FROM other.media o WHERE root_id = ? AND (kind != '' OR NOT EXISTS (SELECT 1 FROM main.media WHERE root_id = ? AND kind != ''))", (root, r["id"], root))
     if "picks" in tables:
         db.execute("INSERT OR IGNORE INTO main.picks SELECT ?, folder, name, answer, who, reason FROM other.picks WHERE root_id = ?", (root, r["id"]))
     if "taken" in tables:

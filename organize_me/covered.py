@@ -43,13 +43,16 @@ def coverage(db):
     out = {}
     away = {r[0]: r[1] for r in db.execute("SELECT root_id, path FROM joined")} if several.has(db, "joined") else {}
 
+    phones = several.closed_here(db) - several.closed_here(db, phones=False)
+
     def entry(name):
-        return out.setdefault(name, {"name": name, "here": False, "folders": [], "gaps": [], "usual": [], "later": [], "out": []})
+        return out.setdefault(name, {"name": name, "here": False, "folders": [], "gaps": [], "usual": [], "later": [], "out": [], "phone": False})
 
     for r in sorted(db.execute("SELECT * FROM roots").fetchall(), key=lambda r: (r["id"] in away, r["id"])):
         files, size = db.execute("SELECT COUNT(*), COALESCE(SUM(f.size), 0) FROM files f JOIN dirs d ON d.id = f.dir_id WHERE d.root_id = ? AND f.sidecar = 0", (r["id"],)).fetchone()
         here = entry(r["computer"])
         here["here"] |= r["id"] not in away
+        here["phone"] |= r["id"] in phones
         here["folders"].append({"name": r["label"], "path": away.get(r["id"], r["path"]), "files": files, "bytes": size, "finished": bool(r["finished"])})
         for state, why, count in db.execute("SELECT state, why, COUNT(*) FROM dirs WHERE root_id = ? AND (state = 'failed' OR state = 'skipped' AND why IS NOT NULL) "
                                             "GROUP BY 1, 2 ORDER BY 3 DESC", (r["id"],)).fetchall():

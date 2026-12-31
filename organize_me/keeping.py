@@ -1,7 +1,7 @@
 """The map of originals, backup and curated selection.
 
-Everyone gets it, whatever they have so far. Each file that isn't generally downloadable has an original and should have a copy on a second drive, and a few that a lot of work
-or praise stands behind have one more copy in a curated selection. Copies that exist are told apart from copies that are only suggested. Nothing here copies anything: it reads the labels, and the page draws them.
+Everyone gets it, whatever they have so far. Each file that isn't generally downloadable has an original and should have a copy in another place, so that a fire or a theft leaves one of them.
+A second drive in the same place is only half of that. A few files that a lot of work or praise stands behind have one more copy in a curated selection. Copies that exist are told apart from copies that are only suggested. Nothing here copies anything: it reads the labels, and the page draws them.
 """
 from array import array
 
@@ -10,8 +10,10 @@ from .facets.rules import Facet
 from .versions import Folders, _drive
 
 ORIGINALS, BACKUP, CURATED = SECTIONS = "Originals", "Backup", "Curated selection"
-THERE, LIKELY, PLANNED = range(3)
-SECOND, WAITING, ADDED, BY_CLAUDE = "A second drive", "Not there yet", "Added by you", "Picked by Claude"
+THERE, LIKELY, PLANNED, IN_CASE = range(4)     # in case: a copy that is missing only if the person says that a drive is not where it was said to be
+ALONE, NEAR, AWAY_LIKELY, AWAY = range(4)       # how safe an original is: no copy on another drive, one in the same place, one in another place by name and size, one there for sure
+HERE, ELSEWHERE = "here", "elsewhere"
+SECOND, WAITING, ADDED, BY_CLAUDE = "Another place", "Not there yet", "Added by you", "Picked by Claude"
 THEIRS = 2
 
 
@@ -97,9 +99,9 @@ def _rooms(on, drives):
     return out
 
 
-def _targets(everywhere, missing, listed, rooms, clouds):
+def _targets(everywhere, missing, listed, rooms, clouds, phones=(), apart=lambda a, b: True):
     """
-    Where the missing copies of each drive would go: the disk that already holds most backups, else a cloud drive that holds as much already, else a disk that isn't there yet.
+    Where the missing copies of each drive would go: the disk in another place that already holds most backups, else a cloud drive that holds as much already, else a place that isn't there yet. Never a phone. `apart` tells whether two drives are in different places.
     A disk whose free space is known has to have enough of it. `missing` has the sizes of the files, `everywhere` the drives, best first. Returns ({drive: target}, drives that were too full).
     """
     left = {d: max((r["free"], r["block"]) for r in some) for d, some in rooms.items()}
@@ -107,7 +109,7 @@ def _targets(everywhere, missing, listed, rooms, clouds):
     for d in sorted(everywhere, key=lambda d: -sum(missing.get(d, ()))):
         sizes = missing.get(d, ())
         for o in everywhere:
-            if o == d or o in clouds and sum(sizes) > listed[o]:
+            if o == d or o in phones or not apart(d, o) or o in clouds and sum(sizes) > listed[o]:
                 continue
             if o in left:
                 free, block = left[o]
@@ -123,16 +125,20 @@ def _targets(everywhere, missing, listed, rooms, clouds):
     return target, sorted({o for o in full if SECOND in target.values()})
 
 
-def apply(labelled, clouds, computers, known, likely=(), picks=None, drives=()):
+def apply(labelled, clouds, computers, known, likely=(), picks=None, drives=(), homes=None, phones=()):
     """
     Lays out the three sections in `labelled.keeping`. `clouds` and `computers` are as in versions.apply, `known` has what each folder's disk says of itself, `likely` the
-    numbers of files that were found to be copies by name and size alone, and `picks` the files that the person put into the selection or took out: {file number: "in" or "out"}. `drives` is what space.drives says of the room on them.
+    numbers of files that were found to be copies by name and size alone, and `picks` the files that the person put into the selection or took out: {file number: "in" or "out"}. `drives` is what space.drives says of the room on them, and `homes` what the person said of where
+    each folder's drive is: {folder: "here" or "elsewhere"}. Without that, all drives are taken to be in one place, and each cloud in another. `phones` has the names of phones:
+    they hold originals and copies, but nothing is suggested to go there.
     """
     on, unsure = drives_of(labelled, clouds, computers, known)
     places = Places(labelled, clouds, computers, on)
     where, tree = labelled.codes["where"], _Tree(places)
     sections = [tree.child(0, name) for name in SECTIONS]
     drive = lambda i: places.drive[where[i]]  # noqa: E731
+    at = {name: ELSEWHERE for root, name in on.items() if (homes or {}).get(root) == ELSEWHERE}
+    place = lambda d: ("cloud", d) if d in places.clouds else at.get(d, HERE)  # noqa: E731
     files, spots, states, safe = array("I"), array("I"), array("B"), array("B")
 
     def put(i, node, state, sure=0):
@@ -160,7 +166,7 @@ def apply(labelled, clouds, computers, known, likely=(), picks=None, drives=()):
     group = {i: ADDED if who == "person" else BY_CLAUDE for i, (answer, who, _) in said.items() if answer == "in"}
     group.update(choosing.suggest([r for r in ranked if r[1] not in said], len(contents), len(group), lambda i: where[i]))
 
-    found, copies, held, curated, spare = [], {}, {}, {}, 0
+    found, copies, held, curated, spare, in_case = [], {}, {}, {}, 0, set()
     for first, rows in contents:
         rest = [i for i in rows if i != first]
         chosen = next((i for i in sorted(rest, key=lambda i: labelled.rank[i]) if places.picked[where[i]]), None) if first in group else None
@@ -172,8 +178,11 @@ def apply(labelled, clouds, computers, known, likely=(), picks=None, drives=()):
                 spare += 1
             else:
                 others[drive(i)] = i
-        away = [i for i in (*others.values(), chosen) if i is not None and drive(i) != drive(first)]
-        sure = 0 if not away else 1 if all(labelled.ids[i] in likely for i in away) else 2
+        second = [i for i in (*others.values(), chosen) if i is not None and drive(i) != drive(first)]
+        away = [i for i in second if place(drive(i)) != place(drive(first))]
+        sure = (AWAY_LIKELY if all(labelled.ids[i] in likely for i in away) else AWAY) if away else NEAR if second else ALONE
+        if sure >= AWAY_LIKELY and not any(drive(i) in places.clouds for i in (first, *away)):
+            in_case.add(first)
         found.append((first, others, chosen, sure))
         held[drive(first)] = held.get(drive(first), 0) + 1
         for d in others:
@@ -184,29 +193,29 @@ def apply(labelled, clouds, computers, known, likely=(), picks=None, drives=()):
     everywhere = sorted({*held, *copies, *curated}, key=lambda d: (d in places.clouds, -copies.get(d, 0), -held.get(d, 0), d))
     missing, room = {}, {}
     for first, _, _, sure in found:
-        if not sure:
+        if sure < AWAY_LIKELY:
             missing.setdefault(drive(first), array("d")).append(labelled.size[first])
     for i, size in enumerate(labelled.size):
         room[drive(i)] = room.get(drive(i), 0) + size
     rooms = _rooms(on, drives)
-    target, full = _targets(everywhere, missing, room, rooms, places.clouds)
+    target, full = _targets(everywhere, missing, room, rooms, places.clouds, phones, lambda a, b: place(a) != place(b))
     comes_from = {}
     for first, _, _, sure in found:
-        if not sure:
+        if sure < AWAY_LIKELY or first in in_case:
             comes_from.setdefault(target[drive(first)], set()).add(drive(first))
     for first, others, _, sure in found:
         put(first, under(tree.child(sections[0], drive(first)), first), THERE, sure)
         for d, i in others.items():
             put(i, under(tree.child(sections[1], d), i), state_of(i))
-        if not sure:
+        if sure < AWAY_LIKELY or first in in_case:
             to = target[drive(first)]
             node = tree.child(sections[1], to)
             if to != SECOND:
                 node = tree.child(node, WAITING)
-            put(first, under(tree.child(node, "From %s" % drive(first)) if len(comes_from[to]) > 1 else node, first), PLANNED)
+            put(first, under(tree.child(node, "From %s" % drive(first)) if len(comes_from[to]) > 1 else node, first), PLANNED if sure < AWAY_LIKELY else IN_CASE)
 
     # The selection lies on one of the drives: where there is one already, else in the cloud, where it is at hand everywhere, else beside most of the originals.
-    home = max(curated, key=curated.get) if curated else next((d for d in sorted(held) + sorted(copies) if d in places.clouds), max(held, key=held.get) if held else SECOND)
+    home = max(curated, key=curated.get) if curated else next((d for d in sorted(held) + sorted(copies) if d in places.clouds), max((d for d in held if d not in phones), key=held.get, default=SECOND))
     at_home = tree.child(sections[2], home)
     added = tree.child(at_home, ADDED)
     for first, _, chosen, _ in found:
@@ -217,7 +226,7 @@ def apply(labelled, clouds, computers, known, likely=(), picks=None, drives=()):
         elif first in group:
             put(first, added if group[first] == ADDED else tree.child(at_home, group[first]), PLANNED)
     labelled.keeping = {"files": files, "spots": spots, "states": states, "safe": safe, "names": tree.facet.names, "parents": tree.facet.parents,
-                        "sections": sections, "added": added, "home": home, "drives": sorted(held.keys() | copies.keys() | curated.keys()), "clouds": sorted(places.clouds), "second": SECOND, "waiting": WAITING,
+                        "sections": sections, "added": added, "home": home, "drives": sorted(held.keys() | copies.keys() | curated.keys()), "clouds": sorted(places.clouds), "on": on, "homes": at, "second": SECOND, "waiting": WAITING,
                         "spare": spare, "full": full, "rooms": [{"name": d, **{k: sum(r[k] for r in some) for k in ("total", "free")}, "block": max(some, key=lambda r: r["free"])["block"], "day": min(r["day"] for r in some)} for d, some in rooms.items()], "unsure": [list(p) for p in unsure], "picks": [[i, a[0]] for i, a in said.items() if a[1] == "person"],
                         "whys": whys, "ranked": [(points, i, group) for points, i, _, _ in ranked]}
     return labelled

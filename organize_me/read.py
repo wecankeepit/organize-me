@@ -7,7 +7,7 @@ import os
 import re
 import stat
 
-from . import closed, cloud, flat, inventory, keys, projects
+from . import closed, cloud, flat, inventory, keys, projects, several
 from .scan import cloud_only, disk_path, is_link, need_drive, unplugged
 
 PIECE = 64 * 1024
@@ -93,7 +93,8 @@ def _same_name(group):
 
 def _likely(group, named, drives):
     """
-    The files in a cloud drive that are copies by name and size alone. Such a drive often keeps the day of the upload, and nothing there can be opened to compare.
+    The files in a cloud drive or on a phone that are copies by name and size alone. A cloud drive often keeps the day of the upload, a photo from a phone often gets the day when it came to the
+    computer, and nothing on either can be opened to compare.
     It holds only for what people make, and only where one single file here fits. Sizes that programs fill up to whole blocks, as old Word files have, say too little.
     """
     size = group[0]["size"]
@@ -227,7 +228,7 @@ def _what_was_read(db):
 
 
 def _drives(db):
-    return {r[0] for r in db.execute("SELECT root_id FROM joined WHERE source LIKE ?", (cloud.SOURCE + "%",))}
+    return several.closed_here(db)
 
 
 def find_copies(job, names_only=False, every=False, only_count=False):

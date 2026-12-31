@@ -8,9 +8,18 @@ from collections import Counter
 from itertools import permutations
 
 
+def dates(labelled):
+    """How deep to go into dates: years, or also months when nearly all files are from two or three years, as those of a new computer are."""
+    f, years = labelled.facet("when"), Counter()
+    for i, code in enumerate(labelled.codes["when"]):
+        if code and labelled.whose[i] != 2 and not labelled.rank[i]:
+            years[f.parents[code] or code] += 1
+    return 2 if years and sum(n for _, n in years.most_common(3)) >= 0.9 * sum(years.values()) else 1
+
+
 def _levels(labelled):
-    """The levels a path may use: each facet at its first level."""
-    return [(f.id, 1) for f in labelled.facets if f.id not in ("whose", "where", "role", "work", "kept", "times")]
+    """The levels a path may use: each facet at its first level, and dates as deep as suits them."""
+    return [(f.id, dates(labelled) if f.id == "when" else 1) for f in labelled.facets if f.id not in ("whose", "where", "role", "work", "kept", "times", "pace", "speed", "fit", "format")]
 
 
 def _cube(labelled, levels):
@@ -32,10 +41,10 @@ def _cube(labelled, levels):
     return cube
 
 
-def score_path(cube, at):
+def score_path(cube, at, tops=None):
     """
     How well a path divides the files, from 0 to 1, with the parts of that figure: the share of
-    files every level could sort, the share in the largest top group, and the top and end groups.
+    files every level could sort, the share in the largest top group, and the top and end groups. `tops` gives the top group of a first value that lies below it.
     """
     files = sum(cube.values())
     if not files:
@@ -43,7 +52,7 @@ def score_path(cube, at):
     top, ends, done = Counter(), Counter(), 0
     for key, n in cube.items():
         values = tuple(key[i] for i in at)
-        top[values[0]] += n
+        top[tops[values[0]] if tops else values[0]] += n
         ends[values] += n
         if all(values):
             done += n
@@ -62,6 +71,45 @@ def _evenness(groups, files):
     return entropy / math.log(len(groups))
 
 
+LONGEST = {"name": 34, "motto": 60, "says": 170}
+
+
+def advice(labelled):
+    """[(line on how a map of the facets file divides the files, [what to improve])], for each map that was named there."""
+    there, out = {f.id for f in labelled.facets}, []
+    for m in labelled.maps:
+        path, better = [s for s in m["path"] if s[0] in there], []
+        if not path:
+            continue
+        cube = _cube(labelled, path)
+        if m.get("only"):
+            at = [id for id, _ in path].index(m["only"])
+            cube = Counter({key: n for key, n in cube.items() if key[at]})
+        f = labelled.facet(path[0][0])
+        tops = [0] * len(f.names)
+        for v in range(1, len(tops)):
+            tops[v] = tops[f.parents[v]] or v
+        figures = score_path(cube, range(len(path)), tops)
+        figures["largest"] = score_path(cube, range(len(path)))["largest"]  # the months of a year are boxes of their own
+        files, first = sum(cube.values()), Counter()
+        for key, n in cube.items():
+            first[bool(key[0])] += n
+        name = f.name
+        for part, most in LONGEST.items():
+            if not m[part].strip():
+                better.append(f"it has no {part}" if part != "says" else "it has no description (says)")
+            elif len(m[part]) > most:
+                better.append(f"its {'description' if part == 'says' else part} has {len(m[part])} characters; {most} are enough")
+        if files and first[False] > 0.5 * files:
+            better.append(f"{first[False] / files:.0%} of its files have no {name.lower()}, so one gray box fills it. Add \"only\": \"{path[0][0]}\" to leave them out, or more rules")
+        elif figures["largest"] > 0.7:
+            better.append(f"one box holds {figures['largest']:.0%} of its files. Put another facet first, or give that value values inside it")
+        if figures["top"] > 40:
+            better.append(f"it has {figures['top']} boxes at the top, too many to take in. Begin with a facet that has fewer values")
+        out.append((f"{m['name']}: {files:,} files, {figures['top']} top boxes, the largest with {figures['largest']:.0%}, {figures['ends']} end boxes", better))
+    return out
+
+
 def suggest(labelled, most=12, longest=3):
     """The best paths, no more than three starting from the same facet."""
     levels = _levels(labelled)
@@ -78,4 +126,5 @@ def suggest(labelled, most=12, longest=3):
             kept.append({"path": path, **figures})
         if len(kept) == most:
             break
-    return kept
+    # A map that is one large box shows nothing, unless there is no other.
+    return [k for k in kept if k["largest"] <= 0.85] or kept[:1]

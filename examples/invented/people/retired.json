@@ -1,0 +1,15 @@
+{
+  "facets": [
+    {"id": "thema", "name": "Thema", "asks": "Worum geht es?", "values": [
+      {"name": "Reisen", "words": ["ostsee", "schwarzwald", "lissabon", "allgau", "donaukreuzfahrt"]}, {"name": "Familie", "words": ["hochzeit", "enkel", "weihnachtsbrief", "dias"]}, {"name": "Ahnen", "words": ["ahnenforschung", "stammbaum", "feldpost", "heinrich"]},
+      {"name": "Chor", "words": ["chor"]}, {"name": "Garten und Küche", "words": ["garten", "rezepte"]}, {"name": "Papiere", "words": ["steuer", "rechnungen", "testament", "patientenverfugung", "hausverwaltung"]}, {"name": "Ruhestand", "words": ["ruhestand", "ruhestandsfeier"]}]},
+    {"id": "fuer", "name": "Für wen", "asks": "Für wen ist es gedacht?", "values": [
+      {"name": "Für die Enkel", "words": ["enkel", "ahnenforschung", "dias", "hochzeit", "rezepte", "heinrich"]}, {"name": "Für das Finanzamt", "words": ["steuer"]}, {"name": "Für den Notfall", "words": ["testament", "patientenverfugung", "krankenkasse"]},
+      {"name": "Für den Verein", "words": ["chor"]}, {"name": "Für uns", "words": ["bilder", "weihnachtsbrief", "rechnungen"]}]}
+  ],
+  "maps": [
+    {"name": "Was uns wichtig ist", "motto": "Ein Regal für jede Leidenschaft.", "says": "Reisen, Familie, Chor und Garten haben je einen Ordner, darin die Jahre.", "path": ["thema", "when"], "size": "files"},
+    {"name": "Zum Weitergeben", "motto": "Wer soll das einmal bekommen?", "says": "Dateien nach den Menschen, für die sie gedacht sind: Enkel, Verein, Finanzamt.", "path": ["fuer", "thema"], "size": "files"},
+    {"name": "Unsere Jahre", "motto": "Ein Tagebuch in Ordnern.", "says": "Jedes Jahr zeigt, was darin geschah.", "path": ["when", "thema"], "size": "files"}
+  ]
+}

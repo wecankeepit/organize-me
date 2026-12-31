@@ -1,0 +1,20 @@
+{
+  "facets": [
+    {"id": "who", "name": "Who", "asks": "Whose is it, or who is it about?", "values": [
+      {"name": "Dana", "words": ["dana iphone"]}, {"name": "Marco", "words": ["marco pixel"]}, {"name": "Iris", "words": ["iris"]}, {"name": "Otis", "words": ["otis"]},
+      {"name": "All of us", "folders": ["Pictures/Albums", "Documents/House", "Documents/Car", "Documents/Taxes", "Documents/Recipes", "**/Documents/House", "**/Documents/Car", "**/Documents/Taxes", "**/Documents/Recipes"]}]},
+    {"id": "need", "name": "Need", "asks": "When would you look for it?", "values": [
+      {"name": "A quiet evening", "folders": ["Pictures/Albums"]},
+      {"name": "If something breaks", "words": ["house", "car", "manual", "service", "insurance"]}, {"name": "For the school run", "words": ["school"]},
+      {"name": "For the tax office", "words": ["taxes"]}, {"name": "At the doctor's", "words": ["health"]}, {"name": "In the kitchen", "words": ["recipes"]}, {"name": "On a rainy day", "words": ["colouring", "party"]}]},
+    {"id": "outing", "name": "Trip", "asks": "Which trip was it?", "values": [
+      {"name": "Lake house", "words": ["lake house"]}, {"name": "Lake house", "from": "2019-07", "to": "2019-07"}, {"name": "Grandparents", "words": ["grandparents"]}, {"name": "Grandparents", "from": "2021-08", "to": "2021-08"},
+      {"name": "Camping by the sea", "words": ["camping"]}, {"name": "Camping by the sea", "from": "2023-07", "to": "2023-07"}, {"name": "City trip", "words": ["city trip"]}, {"name": "City trip", "from": "2025-04", "to": "2025-04"}]}
+  ],
+  "maps": [
+    {"name": "The family album", "motto": "Two phones, one story.", "says": "Both phones' photos together, by year and month, so that a day looks whole again.", "path": ["when:2", "who"], "size": "files"},
+    {"name": "A drawer for each of us", "motto": "Everyone knows where to look.", "says": "One folder for each person in the family, by year, and one for what you share.", "path": ["who", "when"], "size": "files"},
+    {"name": "When you need it", "motto": "The boiler broke. Now where is that paper?", "says": "Files by the moment you would look for them: school, doctor, taxes, or a quiet evening. The everyday photos are left out.", "path": ["need", "who"], "only": "need", "size": "files"},
+    {"name": "Trips", "motto": "The summers, one by one.", "says": "The photos of each trip from every phone, whatever folder they are in today.", "path": ["outing", "who"], "only": "outing", "size": "files"}
+  ]
+}

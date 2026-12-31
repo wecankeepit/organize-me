@@ -58,8 +58,10 @@ _YEAR = re.compile(r"(?<!\d)((?:19[7-9]|20\d)\d)(?!\d)")
 # A camera's or scanner's running number, such as the 2003 in IMG_2003.JPG, is not a year.
 _COUNTER = re.compile(r"(?<![a-z])_?(?:img|imgp|dsc|dscn|dscf|pict?|p|mvi|mov|vid|gopr|gp|scan|scn|cimg|sam|hpim|kif|photo|image|picture|"
                       r"foto|imagen|clip|track|slide|tile|thumb|doc|file|page|no|nr)[-_ #.]*\d{3,}(?!\d)", re.I)
+# "Backup" as people write it in other languages. A German "Versicherung" is an insurance.
+SAVED = (r"(?<!ver)(?<!ab)sicherung(?!s?(schein|nummer))|sauvegarde|copias? de seguridad|respaldo|copi[ae] di sicurezza|c[o\u00f3]pias? de seguran[c\u00e7]a|reservekopie|s[a\u00e4]kerhetskopi")
 # A backup's date says when it was copied, not when its files were made.
-_COPIED = re.compile(r"back ?up|bak(?![a-z])|snapshot|export|takeout|archive|time ?machine|sync|restore|migrat|download", re.I)
+_COPIED = re.compile(r"back ?up|bak(?![a-z])|snapshot|export|takeout|archive|time ?machine|sync|restore|migrat|download|" + SAVED, re.I)
 
 
 def day_number(year, month=1, day=1):

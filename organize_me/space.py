@@ -108,6 +108,13 @@ def keep(db, only=None, of=of):
     db.commit()
 
 
+def recount(db, root):
+    """Adds up again what the listed files of a folder take, after some came or went without a new measurement."""
+    row = db.execute("SELECT block, kind FROM room WHERE root_id = ?", (root,)).fetchone()
+    if row:
+        db.execute("UPDATE room SET listed = ?, taken = ? WHERE root_id = ?", (*_taken(db, root, max(1, row[0]), bool(FOLDERS_TAKE_BLOCKS.fullmatch(row[1]))), root))
+
+
 def _taken(db, root, block, folders):
     """(bytes in the listed files, bytes that they take up in whole blocks). A placeholder of a file in the cloud takes nothing, one file under two names counts once,
     and the small files that a Mac writes beside others count only as taken, because the maps don't show them."""
@@ -125,8 +132,8 @@ def _taken(db, root, block, folders):
 
 def drives(db, found):
     """
-    The drives under the listed folders, for the maps. `found` is several.shown_as(db). Each is a dict: `name`, `roots` (names of folders on the maps), `top` (the one listed folder is the top of the drive) and, where the room is known,
-    `total`, `free`, `block`, `lost`, `other` (in use, but not listed), `pool` and `day` (when it was measured, in the time of that computer or of this one).
+    The drives under the listed folders, for the maps. `found` is several.shown_as(db). Each is a dict: `name`, `roots` (names of folders on the maps), `ids` (their numbers), `top` (the one listed folder is the top of the drive) and, where the room is known,
+    `total`, `free`, `block`, `lost`, `other` (in use, but not listed), `pool`, `kind` (the file system, as the system calls it) and `day` (when it was measured, in the time of that computer or of this one).
     """
     from .versions import _drive
     computers = dict(db.execute("SELECT id, computer FROM roots").fetchall())
@@ -145,7 +152,7 @@ def drives(db, found):
         if name in names:
             name = "%s (%s)" % (name, some[0][1])
         names.add(name)
-        one = {"name": name, "roots": [s[1] for s in some], "top": len(some) == 1 and some[0][3]}
+        one = {"name": name, "roots": [s[1] for s in some], "ids": [s[0] for s in some], "top": len(some) == 1 and some[0][3]}
         rooms = [known[s[0]] for s in some if s[0] in known]
         if rooms:
             # A volume can have a limit of its own, which a Mac gives as its size. The one without a limit speaks for the drive, in its newest measurement.
@@ -154,7 +161,7 @@ def drives(db, found):
             listed, taken = sum(r["listed"] for r in rooms), sum(r["taken"] for r in rooms)
             # Files with holes, packed ones and such that share their blocks take less than their size, so the parts never add up to more than is in use.
             lost = max(0, min(taken, used) - listed)
-            one.update(total=last["total"], free=last["free"], block=last["block"], lost=lost, other=max(0, used - max(taken, listed)), pool=last["pool"],
+            one.update(total=last["total"], free=last["free"], block=last["block"], lost=lost, other=max(0, used - max(taken, listed)), pool=last["pool"], kind=last["kind"],
                        day=datetime.datetime.fromtimestamp(last["measured"]).strftime("%Y-%m-%d"))
         out.append(one)
     return out

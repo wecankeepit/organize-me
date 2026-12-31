@@ -53,7 +53,7 @@ def save(db, text):
         raw = json.JSONDecoder().raw_decode(text[max(text.find("{"), 0):])[0]       # pasted marks begin with a line for Claude
         if raw["format"] != FORMAT:
             raise ValueError
-        listed, whose, chosen = raw["marks"], raw["inventory"], raw.get("selection") or []
+        listed, whose, chosen, homes = raw["marks"], raw["inventory"], raw.get("selection") or [], raw.get("homes") or []
         roots = {r[0] for r in db.execute("SELECT id FROM roots")}
         rows = []
         for number, m in enumerate(listed, 1):
@@ -66,6 +66,9 @@ def save(db, text):
         for number, p in enumerate(chosen, 1):
             if not isinstance(p, dict) or p.get("root") not in roots or not isinstance(p.get("folder"), str) or not isinstance(p.get("name"), str) or p.get("answer") not in ("in", "out", None):
                 raise Refused("Choice %d for the curated selection can't be used. Nothing was saved." % number)
+        for h in homes:
+            if not isinstance(h, dict) or h.get("root") not in roots or h.get("place") not in ("here", "elsewhere", None):
+                raise Refused("What was said about the place of a drive can't be used. Nothing was saved.")
     except (ValueError, KeyError, TypeError):
         raise Refused("This isn't a file of marks from the maps page. Nothing was saved.")
     if whose != identity(db):
@@ -80,10 +83,35 @@ def save(db, text):
         db.execute("DELETE FROM picks WHERE root_id = ? AND folder = ? AND name = ?", (p["root"], p["folder"], p["name"]))
         if p["answer"]:
             db.execute("INSERT INTO picks VALUES (?, ?, ?, ?, 'person', '')", (p["root"], p["folder"], p["name"], p["answer"]))
+    for h in homes:
+        _home(db, h["root"], h["place"])
     db.commit()
-    answers = [answer for _, answer in rows] + [p["answer"] for p in chosen]
+    answers = [answer for _, answer in rows] + [p["answer"] for p in chosen] + [h["place"] for h in homes]
     back = sum(answer is None for answer in answers)
     return len(answers) - back, back
+
+
+def _home(db, root, place):
+    db.execute("DELETE FROM homes WHERE root_id = ?", (root,))
+    if place:
+        db.execute("INSERT INTO homes VALUES (?, ?)", (root, place))
+
+
+def home(db, name, place):
+    """Notes in the person's words where a drive is. `name` is that of a listed folder, its drive or its computer, as the maps show it. Returns the folders that this is about."""
+    from .versions import _drive
+    if place not in ("here", "elsewhere"):
+        raise Refused("Say here or elsewhere after the drive's name.")
+    wanted, found = {n.strip().lower() for n in (name, *name.split(" and "))}, []
+    for r in db.execute("SELECT id, label, path, computer FROM roots").fetchall():
+        if wanted & {str(x).lower() for x in (r["label"], r["path"], r["computer"], _drive(r["path"].replace("\\", "/"), r["computer"]))}:
+            found.append(r)
+    if not found:
+        raise Refused("No listed folder, drive or computer is called %s." % name)
+    for r in found:
+        _home(db, r["id"], place)
+    db.commit()
+    return [r["path"] for r in found]
 
 
 def _all(db):

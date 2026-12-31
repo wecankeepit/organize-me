@@ -149,6 +149,22 @@ CREATE TABLE IF NOT EXISTS room (
   measured REAL NOT NULL          -- seconds since 1970, UTC
 );
 
+-- The processors and graphics of the computer that a listed folder is on; power.py explains it.
+CREATE TABLE IF NOT EXISTS machines (root_id INTEGER PRIMARY KEY REFERENCES roots(id), facts TEXT NOT NULL);
+-- The room in a cloud drive that the person pays for or gets, in bytes, as they said.
+CREATE TABLE IF NOT EXISTS plans (root_id INTEGER PRIMARY KEY REFERENCES roots(id), bytes INTEGER NOT NULL);
+
+-- Where the drive under a listed folder is, as the person said: here, or elsewhere, so that a fire here would leave it. Without a row it is here, and a cloud drive elsewhere.
+CREATE TABLE IF NOT EXISTS homes (root_id INTEGER PRIMARY KEY REFERENCES roots(id), place TEXT NOT NULL);
+
+-- What kind of drive a listed folder lies on; media.py explains it.
+CREATE TABLE IF NOT EXISTS media (
+  root_id INTEGER PRIMARY KEY REFERENCES roots(id),
+  kind TEXT NOT NULL,             -- solid, spins, or '' when nobody knows
+  link TEXT NOT NULL,             -- nvme, inside, thunderbolt, usb, slow usb, card, network, or ''
+  how TEXT NOT NULL               -- who says so: system, measured, person
+);
+
 -- Files that Claude or the person put into the curated selection, or took out of it.
 CREATE TABLE IF NOT EXISTS picks (
   root_id INTEGER NOT NULL,

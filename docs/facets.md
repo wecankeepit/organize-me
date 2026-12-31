@@ -11,14 +11,14 @@ holds names, folders, sizes and dates, so say to the person that those go to Cla
 1. **Survey.** `python3 -m organize_me survey --work WORK`, then read `WORK/survey.md`. It has the folders, the words
    that names repeat, the years and a sample. It leaves out what is generally downloadable and the names of secret files.
 2. **Propose facets.** Write `WORK/facets.json`: three to six questions about this person's files, and the values that answer
-   them. Good ones come from their life, not from a list: people, places they lived, jobs, projects, events, parts of life.
+   them. Good ones come from what these files are about, not from a list, and not from the invented person below. "Ideas for different people" has some to begin with.
    A facet is worth having when it sorts most files, or when a person would care about it even though it sorts few.
 3. **Check.** `python3 -m organize_me check --work WORK`, then read `WORK/fit.md`. For each facet it gives the share of
    files sorted, the files each value took, and the largest folders left out. It also scores paths of facets.
 4. **Improve.** Add rules for the largest folders left out, and correct values that took too many files or none. Two or three
    rounds are usually enough. A file that no name explains stays "not sorted": a gap is better than a guess.
-5. **Name the maps.** Choose four to seven paths that show different sides of the same life, name each one in the person's
-   own terms, and add them under `maps`. Then `python3 -m organize_me maps --work WORK` writes `WORK/maps.html`.
+5. **Name the maps.** Choose four to seven paths that show different sides of the same files, begin them with different facets, and add them under `maps`. [principles.md](principles.md) has a few ideas from Marie Kondo, researchers and archivists, with what each is worth: use one or two where they fit. Each needs a title, a motto and
+   a description that somebody who never saw such a map understands at once: "Words for a map" says how. Run `check` again: "The maps you named" in `fit.md` says which can be improved. Then `python3 -m organize_me maps --work WORK` writes `WORK/maps.html`.
 6. **Look at it, then show it.** Open the page yourself before the person does. It is one file that needs no server. [steps.md](steps.md) says what to ask then.
 
 Two million files take under a minute for each step. When the inventory changes, run step 3 and `maps` again. The same
@@ -42,10 +42,33 @@ found in contents go into it: "Isle of Skye" goes to the value whose `words` hav
     ]}
   ],
   "maps": [
-    {"name": "Everyone's own shelf", "says": "A folder for each person, by year.", "path": ["person:2", "when"], "size": "files"}
+    {"name": "A drawer for each of us", "motto": "Everyone knows where to look.", "says": "A folder for each person, by year.", "path": ["person:2", "when"], "only": "person", "size": "files"}
   ]
 }
 ```
+
+### Words for a map
+The page shows each map with its title, motto and description, and draws a picture of the idea from the person's own files. The picture needs nothing from you.
+
+- `name`: a title of two to five words, at most 34 characters, that names what they would find: "Client files", "Two homes and two journeys". Not the facets: "Person, then year" says how it is built and not why.
+- `motto`: one short line, at most 60 characters, for the moment when somebody would want this map: "When the phone rings, open one folder."
+- `says`: one or two plain sentences on what is in the outer folders and what is inside them. Say it when files are left out.
+- Write in the language of the person's own folders. Praise nothing and promise nothing: each map is one way among several, and none is the right one.
+- `only` leaves out the files that a facet of the path can't sort. Use it for a map about something that only some files have, such as trips or clients. Without it one gray box can fill the map.
+
+A map without these words still works: the page makes some from its path. Yours are better.
+
+### Ideas for different people
+| Whose files | Facets that often fit | Maps they may like |
+|---|---|---|
+| A student | course and term, what a file is for, side of life | a shelf for each course; to learn, to hand in, to clear out |
+| A family | who, trip or feast, when one would look for it | everybody's phone photos together by month; "the boiler broke" |
+| A small business | client, job, step of the work, supplier, tax year | client files; from quote to paid; the accountant's box |
+| Somebody who makes things | work, stage, material, show or publisher | works from sketch to final; what can be used again |
+| Somebody with old papers and photos | person, generation, place, who should have it one day | the family by generation; to hand on |
+
+These are only a start. Someone with 300 files needs two maps, not seven, and someone whose files are all from this year needs months: `when:2`.
+Most photos on any phone are everyday photos. Where they fill a map about something else, give it `only`.
 
 A value's name may hold levels, such as `Family/Maya`. The same name may appear twice, with different rules. A value says:
 
@@ -69,6 +92,8 @@ facet with the id `role` and give its values rules: they win, and what the progr
 One more appears when any content is there more than once: `times` (Number of copies: once, 2 times, 3 times …, and with `times:2` also how sure that is). The page has a map of it by itself unless one of yours names it. A map with `times` in its path
 always counts every copy, so its boxes add up to more than on the other maps.
 
+Four more tell of storage (`speed.py`): `pace` (Speed it needs, and with `pace:2` why), `speed` (Speed now, and with `speed:2` the drive), `fit` (whether the two agree) and `format` (File system). Don't build a map from them yourself: the page has it. In a map's `path` they make every copy count, because each takes room on its own drive.
+
 Four facets are always there: `when` (year, then month), `kind` (then file type), `whose`, and `where` (the folders as they are today).
 The date is the earlier of the modified date and a date in the file's or folder's name, because copying often resets the first. A folder's month counts, but its day only when the files agree with it.
 
@@ -85,7 +110,8 @@ or with other people are not looked for. So a map's `says` must not claim that n
 The page counts copies once unless the person unticks that: it shows the copy that is most theirs,
 outside backup folders, with the earliest date. Maps of today's folders and of the number of copies always show every copy. The person can build any other map there.
 
-The page always begins with two maps of its own, so don't write them: "Where they are now", and "Originals, backup and curated selection". The second shows only files that aren't generally downloadable: the originals, a copy of each on another drive,
+The page has three parts. **What everyone asks** holds the maps that are the same for every person, so don't write them: "Where they are now", "Originals, backup, selection", "Fast, middle and slow storage", and "Drives in a better format" when a drive would clearly gain. **Ways to arrange your files** are yours. **More about copies**
+has what the program found about copies by itself. The map of originals, backup and selection shows only files that aren't generally downloadable: the originals, a copy of each in another place (a second drive in the same place is marked as partly safe),
 and a small selection. Copies that don't exist are gray and dashed. On every map the generally downloadable files are one block that never takes more than a fifth of the room, and one switch hides it everywhere. In "Where they are now" they stay in their folders, in gray.
 
 ## Try it on invented files
@@ -99,8 +125,11 @@ python3 -m organize_me maps --work private/invented --invented
 `examples/invented/facets.json` was written from the survey. Its people are right for 99% of the files it sorts and its places
 for 95%, against the true answers. It sorts 76% of the files that are about someone: the rest are numbered photos in folders that say nothing.
 
+Four more invented people keep organize-me from fitting only one kind of life: a student with one laptop, a family and its phones, a joiner's workshop, and a retired couple in Germany. `python3 examples/invented/people.py student private/student`
+makes one of them, with facets, and `maps --work private/student --invented` its page. When you change a rule, a default or a word on the page, look at all of them.
+
 ## How it is built
 
 `organize_me/facets/` has the survey, the rules and the labels. `organize_me/maps/engine.js` groups files and lays out boxes,
-`page.js` is the page, `keeping.js` draws the map of originals, backup and selection, whose content comes from `keeping.py`, `disks.py` and `chosen.py`, and `build.py` puts them and the labels into one file. `python3 -m unittest discover -s tests` runs all
+`page.js` is the page, `telling.js` writes words for a path that has none and draws the small pictures, `handover.js` describes the map that the person chose, beside today's state, as one ZIP file, `keeping.js` draws the map of originals, backup and selection, whose content comes from `keeping.py`, `disks.py` and `chosen.py`, `speed.js` colors and explains the maps of storage speed and formats, which come from `media.py`, `speed.py`, `formats.py` and `reform.py`, and `build.py` puts them and the labels into one file. `python3 -m unittest discover -s tests` runs all
 tests; the ones for `engine.js` need Node, which nobody needs to use the map.

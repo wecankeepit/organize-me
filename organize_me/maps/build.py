@@ -4,17 +4,19 @@ opens with a double-click, needs no server and sends nothing anywhere.
 """
 
 import base64
+import datetime
 import gzip
 import json
 import os
 import sys
 from array import array
 
-from .. import names, repeats
+from .. import names, reform, repeats, speed
 from ..aside import Aside, VAGUE
 from ..facets.labels import NO_DAY, WHOSE_NAMES
+from ..facets.words import KIND_NAMES
 from ..reader import count_known
-from .suggest import suggest
+from .suggest import dates, suggest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -50,40 +52,67 @@ def _lines(texts):
     return "\n".join(texts).encode("utf-8", "replace")
 
 
-def _named(labelled, path):
-    names = [labelled.facet(id).name for id, _ in path]
-    return names[0] + "".join(f", then {n[0].lower() + n[1:]}" for n in names[1:])
+# The parts of the gallery: the maps that answer what everybody asks of their files, whatever these are about; the ways to arrange them that were imagined for this person; and
+# what else can be said about copies.
+EVERYONE, WAYS, COPIES = "everyone", "ways", "copies"
+
+
+def _fair(labelled, path):
+    """Bytes for a box's size, or the number of files where a few large ones, such as videos, would fill the map."""
+    f, depth = labelled.facet(path[0][0]), path[0][1]
+    size = {}
+    for i, code in enumerate(labelled.codes[f.id]):
+        if labelled.whose[i] != 2 and not labelled.rank[i]:
+            size[f.path(code)[:depth] if code else ()] = size.get(f.path(code)[:depth] if code else (), 0) + labelled.size[i]
+    return "files" if size and max(size.values()) > 0.6 * sum(size.values()) else "size"
 
 
 def gallery(labelled):
-    """The maps to show: the ones Claude named or, when there are none, the best the program found."""
+    """
+    The maps to show, each with a title, a motto and a description. telling.js draws the pictures, and writes the words for a path that nobody named. First those that are the
+    same for everyone, then the ways that Claude named or, when there are none, the best that the program found, then more about copies.
+    """
     there = {f.id for f in labelled.facets}
-    maps = [m for m in labelled.maps if all(id in there for id, _ in m["path"])] or [{"name": _named(labelled, s["path"]), "says": "", "path": s["path"], "size": "size"} for s in suggest(labelled, 6)]
-    # Everyone gets these two, whatever their files are: how things are, and how they would be with nothing kept only once.
-    today = {"name": "Where they are now", "says": "Every file in the folder it is in today.", "path": [("where", 2)], "size": "size", "now": True}
-    keeping = {"name": "Originals, backup and curated selection", "says": "Every file that you couldn't download again on two drives, and your best work once more. Copies that don't exist yet are gray.", "path": [("where", 1)], "size": "size", "keeping": True}
-    return [today, *([keeping] if labelled.keeping else []), *maps, *_from_places(labelled, there, {id for m in maps for id, _ in m["path"]})]
+    ways = [{**{k: v for k, v in m.items() if k != "only"}, **({"in": [{"f": m["only"], "d": 1, "not": [0]}]} if m.get("only") else {})} for m in labelled.maps if all(id in there for id, _ in m["path"])]
+    ways = ways or [{"name": "", "motto": "", "says": "", "path": s["path"], "size": _fair(labelled, s["path"])} for s in suggest(labelled, 6)]
+    everyone = [{"name": "Where they are now", "motto": "Nothing has moved. This is today, seen from above.", "says": "Every file in the folder it is in today, on every drive. The large boxes are what takes up the room.",
+                 "path": [("where", 2)], "size": "size", "now": True}]
+    finished, copies = _from_places(labelled, there, {id for m in ways for id, _ in m["path"]})
+    if labelled.keeping:
+        everyone.append({"name": "Originals, backup, selection", "motto": "After a fire or a theft, what would be left?",
+                         "says": "Every file of yours in two places, and your best work once more in a small selection. Copies that don't exist yet are gray.", "path": [("where", 1)], "size": "size", "keeping": True})
+    if labelled.speed:
+        everyone.append({"name": "Fast, middle and slow storage", "motto": "Is what you use most within the fastest reach?",
+                         "says": "Each file is in the speed of storage it probably needs, from the drive beside the processor to spinning disks. Its color says whether it is there today.",
+                         "path": [(speed.PACE, 2), (speed.NOW, 2)], "size": "size"})
+    better = reform.future(labelled)
+    if better["drives"]:
+        everyone.append({"name": "Drives in a better format", "motto": "How much room do your drives’ formats cost you?",
+                         "says": "Drives that would gain from another format, with the same files on them. Dashed is the room won. Formatting erases a drive, so copy and check its files first.",
+                         "path": [("where", 2)], "size": "size", "reformat": True, "future": better})
+    return [{**m, "part": part} for part, some in ((EVERYONE, everyone), (WAYS, ways + finished), (COPIES, copies)) for m in some]
 
 
 def _from_places(labelled, there, used):
-    """Two maps that every person gets who has versions of something, or copies in more than one place, unless Claude made one of its own."""
-    out = []
+    """The map of finished work, and those about copies, for every person who has versions of something or copies in more than one place, unless Claude made one of its own."""
+    ways, out = [], []
     if {"role", "work"} <= there and "role" not in used:
         none = lambda f: [0, *(c["codes"][f] for c in labelled.aside.collections if f in c["codes"])] if labelled.aside else [0]  # noqa: E731
         middle = _middle(labelled)
-        out.append({"name": "Finished and in progress", "says": "Final versions and the drafts behind them. Files without other versions are left out.",
-                    "path": [("role", 1), *middle, ("work", 1)], "size": "files", "in": [{"f": "work", "d": 1, "not": none("work")}]})
+        ways.append({"name": "Finished and in progress", "motto": "What is done, and the drafts it took to get there.", "says": "Final versions apart from the drafts behind them. Files without other versions are left out.",
+                     "path": [("role", 1), *middle, ("work", 1)], "size": "files", "in": [{"f": "work", "d": 1, "not": none("work")}]})
+    if repeats.TIMES in there and repeats.TIMES not in used:
+        out.append({"name": "Number of copies", "motto": "The same thing, over and over.", "says": "How many times the same content is here, whatever the files are called. Every copy takes its room. The colors say how sure it is.",
+                    "path": [(repeats.TIMES, 2), ("kind", 1)], "size": "size", "times": True})
+    if "kept" in there and "kept" not in used:
+        out.append({"name": "Where copies are kept", "motto": "In one place, or in several?", "says": "Which files are in one of the listed places only, and which are in more than one.", "path": [("kept", 1), ("kind", 1)], "size": "size"})
+    if {"role", "work"} <= there and "role" not in used:
         role = labelled.facet("role")
         kept = {c for c in range(1, len(role.names)) if role.names[c] in ("Only in a backup", "In an archive")}
         if kept & set(labelled.codes["role"]):
-            out.append({"name": "Only in a backup or an archive", "says": "Files that have no copy or other version anywhere else on these maps.",
+            out.append({"name": "Only in a backup or an archive", "motto": "Look here before you clear out an old drive.", "says": "Files that have no copy or other version anywhere else on these maps.",
                         "path": [("role", 1), ("when", 1), ("kind", 1)], "size": "files", "in": [{"f": "role", "d": 1, "not": sorted({*none("role"), *range(len(role.names))} - kept)}]})
-    if repeats.TIMES in there and repeats.TIMES not in used:
-        out.append({"name": "Number of copies", "says": "How many times the same content is here, whatever the files are called. Every copy is counted and takes its room. The colors say how sure it is.",
-                    "path": [(repeats.TIMES, 2), ("kind", 1)], "size": "size", "times": True})
-    if "kept" in there and "kept" not in used:
-        out.append({"name": "Where copies are kept", "says": "Which files are in one of the listed places only, and which are in several.", "path": [("kept", 1), ("kind", 1)], "size": "size"})
-    return out
+    return ways, out
 
 
 MANY = 40           # boxes side by side that still show their names
@@ -111,7 +140,7 @@ def _middle(labelled):
     found.sort(key=lambda x: -x[0])
     first = next((id for share, id, fair in found if fair and share >= 0.6), None)
     if not first:
-        return [("when", 1)]
+        return [("when", dates(labelled))]
     second = next((id for share, id, _ in found if id != first and share >= 0.4), None)
     return [(first, 1), *([(second, 1, MANY)] if second else []), ("when", 1, MANY)]
 
@@ -140,13 +169,17 @@ def build(labelled, title="Your files, many ways", note="", invented=False):
     blocks.append(_block("names", "\n".join(labelled.names).encode("utf-8", "replace")))
     if labelled.why:
         blocks.append(_block("why", labelled.why))
+    # For the description of a chosen map: 1 for what no list may name, such as keys and saved logins, and 2 for a file that is only in the cloud. Mail is the person's own.
+    email = {c for c, name in enumerate(labelled.facet("kind").names) if name == KIND_NAMES["email"]}
+    email |= {c for c, up in enumerate(labelled.facet("kind").parents) if up in email}
+    blocks.append(_block("care", array("B", (1 if labelled.secret[i] and kind not in email else 2 if i in labelled.online else 0 for i, kind in enumerate(labelled.codes["kind"])))))
     keeping = None
     if labelled.keeping:
         k = labelled.keeping
         spots, kind = _smallest(k["spots"], len(k["names"]))
-        for id, column in (("kept-files", k["files"]), ("kept-spots", spots), ("kept-states", k["states"]), ("kept-safe", k["safe"]), ("kept-tree", json.dumps({"names": k["names"], "parents": k["parents"]}, ensure_ascii=False, separators=(",", ":")).encode())):
+        for id, column in (("kept-files", k["files"]), ("kept-spots", spots), ("kept-states", k["states"]), ("kept-tree", json.dumps({"names": k["names"], "parents": k["parents"]}, ensure_ascii=False, separators=(",", ":")).encode())):
             blocks.append(_block(id, column))
-        keeping = {"array": kind} | {x: k[x] for x in ("sections", "added", "home", "drives", "clouds", "second", "waiting", "spare", "full", "rooms", "unsure", "picks")} | {"whys": list(k["whys"].items())}
+        keeping = {"array": kind} | {x: k[x] for x in ("sections", "added", "home", "drives", "clouds", "on", "homes", "second", "waiting", "spare", "full", "rooms", "unsure", "picks")} | {"whys": list(k["whys"].items())}
     systems, known = [], []
     if labelled.facts:
         # What the page says about one file, and its name in each system. One line for each file, empty where nothing is known.
@@ -169,12 +202,18 @@ def build(labelled, title="Your files, many ways", note="", invented=False):
         "aside": {k: getattr(aside, k) for k in ("parts", "groups", "doubtful", "marks", "roots", "inventory", "compared")} | {
             "vague": sorted(VAGUE), "collections": [{k: c[k] for k in ("name", "files", "places")} for c in aside.collections]},
         "addresses": labelled.addresses,
+        "made": datetime.date.today().isoformat(),
+        "listed": labelled.listed,
+        "pieces": labelled.pieces,
+        "broken": list(labelled.broken.items()),
         "computers": labelled.computers,
         "keeping": keeping,
-        "drives": [{k: v for k, v in d.items() if k != "pool"} for d in labelled.drives],
+        "drives": [{k: v for k, v in d.items() if k not in ("pool", "ids", "kind")} for d in labelled.drives],
+        "speed": labelled.speed,
         "copies": repeats.SAYS,
         "downloadable": WHOSE_NAMES[2],
         "coverage": labelled.coverage,
+        "owned": labelled.owned,
         "maps": [{**m, "path": [{"f": s[0], "d": s[1]} | ({"over": s[2]} if len(s) > 2 else {}) for s in m["path"]]} for m in gallery(labelled)],
     }
     page = _read("page.html")
@@ -185,8 +224,11 @@ def build(labelled, title="Your files, many ways", note="", invented=False):
         "{{engine}}": _read("engine.js"),
         "{{aside}}": _read("aside.js"),
         "{{space}}": _read("space.js"),
+        "{{speed}}": _read("speed.js"),
         "{{works}}": _read("works.js"),
+        "{{telling}}": _read("telling.js"),
         "{{keeping}}": _read("keeping.js"),
+        "{{handover}}": _read("handover.js"),
         "{{page}}": _read("page.js"),
     }
     out = []

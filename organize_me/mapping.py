@@ -3,7 +3,7 @@
 import sys
 from pathlib import Path
 
-from . import chosen, disks, inventory, space
+from . import chosen, disks, inventory, media, power, space
 from .facets import labels, survey
 from .facets.rules import Facets, FacetsError
 from .maps import build, suggest
@@ -17,7 +17,14 @@ def _write(path, text):
 
 
 def _suggestions(labelled):
-    lines = ["# Paths that divide these files well", "", "A path is the order of grouping. Name the ones worth showing in the facets file, under maps.", ""]
+    lines = []
+    named = suggest.advice(labelled)
+    if named:
+        lines += ["# The maps you named", ""]
+        for line, better in named:
+            lines += [f"- {line}", *(f"  - To improve: {b}." for b in better)]
+        lines.append("")
+    lines += ["# Paths that divide these files well", "", "A path is the order of grouping. Name the ones worth showing in the facets file, under maps.", ""]
     for s in suggest.suggest(labelled, 15):
         path = ", ".join(f"{id}:{depth}" if depth > 1 else id for id, depth in s["path"])
         lines.append(f"- {path}: score {s['score']:.2f}, {s['sorted']:.0%} sorted, largest top box {s['largest']:.0%}, {s['top']} top boxes, {s['ends']} end boxes")
@@ -45,6 +52,9 @@ def run(command, folder, facets=None, title=None, note="", invented=False, after
         db = inventory.connect(where, write=True)       # lists from before the disks were noted; and free space changes
         disks.keep(db)
         space.keep(db)
+        media.keep(db)
+        if not invented:            # an invented life has invented computers, not this one
+            power.keep(db)
         db.close()
     labelled = labels.label_inventory(where, rules)
     if command == "selection":
@@ -56,9 +66,14 @@ def run(command, folder, facets=None, title=None, note="", invented=False, after
         _write(where / "survey.md", survey.survey(labelled))
     elif command == "check":
         _write(where / "fit.md", survey.report(labelled) + "\n" + _suggestions(labelled))
+        improve = sum(1 for _, better in suggest.advice(labelled) if better)
+        if improve:
+            print(f"{improve} of the {len(labelled.maps)} maps can be improved: see \"The maps you named\" in fit.md.")
     else:
         labels.save(labelled, where / "files.labels.sqlite")
         print(f"Written: {where / 'files.labels.sqlite'}")
         build.write(labelled, where / "maps.html", title=title or "Your files, many ways", note=note, invented=invented)
         print(f"Written: {where / 'maps.html'}")
+        if labelled.owned:
+            print(power.text(labelled.owned))
     return 0

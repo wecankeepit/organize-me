@@ -9,15 +9,19 @@
   python3 -m organize_me answer FILE    save Claude's or the person's answers, one JSON line each, and sort again
   python3 -m organize_me marks [FILE]   take in what the person marked in the maps page, and sort again; without FILE, the newest one among the downloads
   python3 -m organize_me copies --every     compare more files, so that the map of the number of copies misses fewer; --estimate first says what it takes
+  python3 -m organize_me speed          how fast each drive is; times a few tiny reads where the computer doesn't say. speed FOLDER --is ssd (or disk) takes the person's word
   python3 -m organize_me known get      download the public list of published files once, about 1 GB
   python3 -m organize_me known          look up a few files of each set-aside group in it, on this computer; stops at the gate
   python3 -m organize_me survey         what the files are about, for Claude to propose facets from
   python3 -m organize_me check          how well Claude's facets fit
   python3 -m organize_me selection [FILE]   the files with most signs of work or praise, for Claude to judge; with FILE, take in the answers
+  python3 -m organize_me place DRIVE elsewhere   the person said that this drive is in another place than the others, or "here" again
+  python3 -m organize_me plan "Google Drive" "2 TB"   the person said how much room their cloud drive has
   python3 -m organize_me maps           the page with the maps
   python3 -m organize_me pack           put this computer's list into one file, to take to another computer
-  python3 -m organize_me join FILE      take in the list of another computer, for one map of both; again for a newer one
+  python3 -m organize_me join FILE      take in the list of another computer, for one map of both; again for a newer one; or a folder of such lists
   python3 -m organize_me cloud FILES    take in the list of a Google Drive, from saved answers of Claude's connector; docs/steps.md
+  python3 -m organize_me phone [NAME]   list the phones on the cable: names, folders, sizes and dates only; nothing on them is opened, copied or changed
   python3 -m organize_me gates          how many files stand at each gate, and what the next pass would take
   python3 -m organize_me next           open the files most worth reading, and write to-read.txt for a reader; stops at the gate
   python3 -m organize_me learn FILE     take in the reader's answers, one JSON line each
@@ -47,13 +51,13 @@ import sys
 import time
 from pathlib import Path
 
-from . import choose, chosen, closed, cloud, covered, describe, inventory, known, mapping, marks, others, pictures, questions, read, reader, refresh, scan, several, sorter, taken, work
+from . import choose, chosen, closed, cloud, covered, describe, inventory, known, listed, mapping, marks, media, others, phones, pictures, power, questions, read, reader, refresh, scan, several, sorter, taken, work
 
 
 def parser():
     p = argparse.ArgumentParser(prog="organize_me", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("do", choices=["run", "refresh", "scan", "sort", "look", "copies", "status", "covered", "stop", "questions", "answer", "marks", "known", "pack", "join", "cloud", "survey", "check", "selection", "maps",
-                                  "allow", "gates", "next", "learn", "compare", "pictures", "alike", "same", "read-here", "share", "correct", "undo", "describe", "taken"])
+    p.add_argument("do", choices=["run", "refresh", "scan", "sort", "look", "copies", "status", "covered", "stop", "questions", "answer", "marks", "known", "pack", "join", "cloud", "phone", "survey", "check", "selection", "place", "plan", "maps",
+                                  "allow", "gates", "next", "learn", "compare", "pictures", "alike", "same", "read-here", "share", "correct", "undo", "describe", "taken", "speed"])
     p.add_argument("what", nargs="*", help="the folder for run and scan, the file for answer (- reads from the input)")
     p.add_argument("--linked", metavar="FOLDER", help="for run: the folders that the person named in this folder with \"Choose folders\"; no others")
     p.add_argument("--work", default="private", help="where the inventory and all working files are kept")
@@ -93,6 +97,7 @@ def parser():
     p.add_argument("--model", help="for read-here: the model's name in Ollama; for learn: who read")
     p.add_argument("--facets", help="the facets file for check and maps, if it is not facets.json in the work folder")
     p.add_argument("--after", type=int, default=0, metavar="N", help="for selection: go on after the first N files")
+    p.add_argument("--is", dest="is_", choices=sorted(media.ANSWERS), help="for speed: what the person says the drive under this folder is, an SSD or a spinning disk")
     p.add_argument("--title", help="a title for the maps")
     p.add_argument("--note", default="", help="a line under the maps' title")
     p.add_argument("--invented", action="store_true", help="for maps of examples: say on top of the page that everything in it is invented")
@@ -380,6 +385,29 @@ def use_utf8():
             stream.reconfigure(encoding="utf-8", errors="replace")
 
 
+def _phones(job, names, computer, say):
+    """Takes in each phone that is ready, or those named. Says what to do about the others. Returns how many were taken in."""
+    found, missing = phones.find(job.work)
+    try:
+        wanted = [p for p in found if not names or any(n.casefold() in p.name.casefold() for n in names)]
+        ready = [p for p in wanted if not p.do]
+        if computer and len(ready) > 1:
+            raise work.Refused("--computer renames one phone at a time. Name the phone: %s." % ", ".join(p.name for p in ready))
+        for p in wanted:
+            if p.do:
+                say("%s is on the cable and can't be listed yet. %s Then give the command again." % (p.name, p.do))
+        for p in ready:
+            name, files = phones.take(job, p, computer)
+            say("Took in %s: %s files, by names, folders, sizes and dates. Nothing on it was opened, copied or changed. It can be unplugged." % (name, format(files, ",")))
+        if not wanted:
+            say("No %s is on the cable. Use a cable that carries data, plug the phone in and unlock it." % (" or ".join(names) or "phone"))
+            for why in missing:
+                say(why)
+        return len(ready)
+    finally:
+        phones.close(found)
+
+
 def main(argv=None):
     use_utf8()
     a = parser().parse_args(argv)
@@ -400,6 +428,24 @@ def main(argv=None):
             db = inventory.connect(a.work, write=True)
             try:
                 say("Took in %d answers. Make the maps again." % chosen.take(db, sys.stdin.readlines() if a.what[0] == "-" else open(a.what[0], encoding="utf-8").readlines()))
+            finally:
+                db.close()
+            return 0
+        if a.do == "place":
+            if len(a.what) != 2:
+                raise work.Refused("Name one drive as the maps do, and then here or elsewhere.")
+            db = inventory.connect(a.work, write=True)
+            try:
+                say("Noted as %s: %s. Make the maps again." % (a.what[1], ", ".join(marks.home(db, *a.what))))
+            finally:
+                db.close()
+            return 0
+        if a.do == "plan":
+            if len(a.what) != 2:
+                raise work.Refused('Name one cloud drive as the maps do, and then the size of its plan, such as "2 TB".')
+            db = inventory.connect(a.work, write=True)
+            try:
+                say("Noted: %s has room for %s. Make the maps again." % (a.what[0], power.amount(power.plan(db, *a.what), "B")))
             finally:
                 db.close()
             return 0
@@ -444,12 +490,14 @@ def main(argv=None):
                 if a.what:
                     closed.carry(job, a.closed_as)
                 for folder in a.what:
-                    listed = scan.add_root(job.db, a.work, folder, a.label, a.work_inside, a.computer)
-                    if scan.way_down(listed["path"], os.path.expanduser(folder)):
-                        say("%s is already covered by %s." % (folder, listed["path"]))
+                    there = scan.add_root(job.db, a.work, folder, a.label, a.work_inside, a.computer)
+                    if scan.way_down(there["path"], os.path.expanduser(folder)):
+                        say("%s is already covered by %s." % (folder, there["path"]))
                 roots = scan.own_roots(job.db)
                 if not roots:
                     raise work.Refused("Name the folder to list.")
+                if listed.apart(job.db):
+                    say("The plain list of this computer now leaves these folders out, so that no file counts twice.")
                 away = scan.unplugged(job.db)       # the other folders don't wait for a drive that isn't there
                 for root in roots:
                     if root["id"] not in away:
@@ -463,14 +511,26 @@ def main(argv=None):
             if a.do == "covered":
                 covered.say(job.db, a.what, a.computer, a.state)
                 say(covered.text(covered.coverage(job.db)))
+            if a.do == "speed":
+                if bool(a.what) != bool(a.is_) or len(a.what) > 1:
+                    raise work.Refused("Name one listed folder together with --is ssd or --is disk, or neither.")
+                if a.what:
+                    media.tell(job.db, a.what[0], a.is_)
+                else:
+                    media.settle(job)
+                say("\n".join(media.state(job.db)))
             if a.do == "pack":
                 path = several.pack(job)
                 say("The list is in %s, %.1f MB. It holds the names of all listed files, so take it only where those may be." % (path, path.stat().st_size / 1e6))
             if a.do == "join":
                 if not a.what or a.computer and len(a.what) > 1:
                     raise work.Refused("Name the file that `pack` made on the other computer. --computer renames one at a time.")
-                for path in a.what:
-                    say("Joined %s: %s files." % (lambda name, count: (name, format(count, ",")))(*several.join(job, path, a.computer)))
+                paths = [p for w in a.what for p in (Path(w).is_dir() and not (Path(w) / inventory.FILE_NAME).exists() and listed.lists_in(w) or [w])]
+                if a.computer and len(paths) > 1:
+                    raise work.Refused("--computer renames one list at a time, and there are %d in that folder." % len(paths))
+                for path in paths:
+                    name, count = several.join(job, path, a.computer)
+                    say("Joined %s: %s files." % (name, format(count, ",")) if count is not None else "Passed over %s: a newer list of %s is here already." % (path, name))
             if a.do == "cloud":
                 count, token, name, instead = cloud.take(job, a.what, a.computer, a.part)
                 if token:
@@ -478,6 +538,8 @@ def main(argv=None):
                         format(count, ","), name, token, "\nOr add this to the first query, without a pageToken. It overlaps a little, which does no harm:\n%s" % instead if instead else ""))
                     return 0
                 say("Took in %s: %s files, by names, sizes and dates only.%s" % (name, format(count, ","), " This is a part of it." if a.part else ""))
+            if a.do == "phone" and not _phones(job, a.what, a.computer, say):
+                return 1
             if a.do == "answer":
                 say("Saved answers for %d folders." % questions.add_answers(job.db, lines, a.by))
             if a.do == "known":
@@ -489,15 +551,15 @@ def main(argv=None):
                 path = a.what[0] if a.what else marks.find(job.db)
                 saved, back = marks.save(job.db, sys.stdin.read() if path == "-" else Path(path).read_text("utf-8"))
                 say("Took in %d marks from %s%s." % (saved, "the input" if path == "-" else path, ", and took back %d" % back if back else ""))
-            if a.do in ("run", "refresh", "sort", "answer", "marks", "join", "cloud"):
+            if a.do in ("run", "refresh", "sort", "answer", "marks", "join", "cloud", "phone"):
                 sorter.sort_files(job, a.me)
             if a.do in ("run", "refresh", "look") and not a.names_only:
                 read.look(job)
             if a.do in ("run", "refresh"):
                 sorter.sort_files(job)
-            if a.do in ("run", "refresh", "copies", "join", "cloud"):
+            if a.do in ("run", "refresh", "copies", "join", "cloud", "phone"):
                 read.find_copies(job, a.names_only, a.do == "copies" and (a.every or a.estimate), a.do == "copies" and a.estimate)
-            if a.do in ("run", "refresh", "join", "cloud") or a.do == "copies" and a.every and not a.estimate:
+            if a.do in ("run", "refresh", "join", "cloud", "phone") or a.do == "copies" and a.every and not a.estimate:
                 sorter.sort_files(job)
             if job.missed:
                 raise work.Stopped("Everything else is done, but this is not reachable: %s. Connect the drive." % ", ".join(r["path"] for r in scan.own_roots(job.db) if r["id"] in job.missed))

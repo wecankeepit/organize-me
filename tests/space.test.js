@@ -43,3 +43,12 @@ test("a drive doesn't count as a level for the colours", () => {
   const films = placed.find((b) => b.g.f === "where" && b.g.v === 3);
   assert.deepEqual([films.depth, films.top === films.g], [1, true]);
 });
+
+test("files beyond the largest ones keep their room", () => {
+  const many = { ...data, n: 200, size: new Array(200).fill(1), day: new Array(200).fill(E.NO_DAY), sets: new Array(200).fill(0), rank: new Array(200).fill(0), copies: new Array(200).fill(1), whose: new Array(200).fill(0), facet: { where: E.prepareFacet({ id: "where", names: ["", "Songs"], parent: [0, 0], code: new Array(200).fill(1) }) } };
+  const keep = new Array(200).fill(1);
+  const plain = E.filesAsBoxes(many, E.group(many, [{ f: "where", d: 2 }], "size", keep), keep, "size");
+  const [stick] = Space.wrap(many, plain, keep, [{ name: "Stick", roots: ["Songs"], total: 300, free: 100, lost: 0, other: 0, block: 1 }], [200]).kids;
+  assert.deepEqual([stick.files, stick.bytes, stick.value], [200, 200, 300]);
+  assert.deepEqual(stick.kids.filter((k) => k.part).map((k) => [k.part, k.value]), [["free", 100], ["rest", 50]]);
+});

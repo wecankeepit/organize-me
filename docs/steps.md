@@ -5,7 +5,7 @@ the maps. Run the commands from this folder. They are written for a Mac or Linux
 (in PowerShell `.\organize_me\with-python.cmd`) in place of `python3`: it finds Python also where neither `py` nor `python` does.
 
 **Never** move, rename, change or delete a person's file, and write nothing in the folders you list. If they ask for that, say that
-organize-me shows how the files could be arranged and leaves them where they are.
+organize-me shows how the files could be arranged and leaves them where they are. It ends when they have chosen a map: section 7.
 
 ## 1. Look before you ask
 - You must be on the person's own computer. In a cloud session you can't see their files: ask them to start a session with **Local** chosen.
@@ -23,6 +23,7 @@ Say this in your own words, then ask **which folder**, suggesting one. A Documen
   A new work folder beside the old one keeps closed what was closed; for one in another place, add `--closed-as OLD_WORK` to `run`.
 - Ask once: "Do you keep files in Google Drive too, and should they be on the maps?" Leave the question out if they ticked it in "Choose folders" (`run --linked` then says so) or if `covered` names Google Drive already. Keep the answer, so that nobody asks again:
   `covered "Google Drive" --computer "Google Drive" --work "$WORK"` for yes, with `--state out` for no. Their folders don't wait for it: go on with these, and do the section "Google Drive" below when the connector is there.
+- Ask in the same breath: "And your phone? With a cable it can be on the maps too." Leave it out if `covered` names a phone already. Keep the answer in the same way: `covered "Phone" --computer "Phone" --work "$WORK"` for yes, with `--state out` for no. The section "Phones" below does the rest, when their folders are done.
 - Before the first file is opened, ask: "Do you have work files about other people, such as patients, pupils or clients? Which folders are they in?" Close those with `allow FOLDER --who nobody`. What looks like such a record is also found by its words,
   and stays closed: nothing of it is kept, described or given to Claude. That can miss some, above all scans, pictures and short notes. When a step says that it found some, ask the person once for each folder: "These look like records about patients
   or other people. Are they your own papers, or may I read them?" Only after their yes: `allow FOLDER --who claude --records`, or `--who computer --records` to keep them on this computer. Without an answer they stay closed. Don't open one to check.
@@ -105,8 +106,17 @@ Open `WORK/maps.html` yourself first and look for empty, lopsided or oddly named
 `xdg-open` on Linux) and say where it is, so that they can double-click it later. Name two or three maps to begin with, and tell them
 that they can drag the groupings into another order, and that **Names** shows the same files under four naming systems.
 
-Two maps are there for everyone: **Where they are now**, and **Originals, backup and curated selection**. For the second, say how many files are on one drive only, that gray boxes don't exist yet, and that organize-me copies nothing itself.
-Copies in Google Drive are shown as likely, because only name and size speak for them. If the page says that it couldn't tell whether two folders lie on one disk, say so: it counts them as one, so it may show too little backup. The selection is a suggestion with reasons: ask what is missing from it.
+The line under the page's title sums up what they own and rent: processors, graphics and drives, and the room in their cloud. A click on it shows what it was added up from. "3 of 4 CPUs" means that one computer hasn't said what it has: a new list of it, made there, adds that.
+Read the line to them. It covers only what is on the maps, so it is also the simplest way to see whether a computer or drive is missing.
+
+Above each map are its title, a motto, a sentence and a small picture made from their own files, and **Watch a few files move** shows how some of them get there from today's folders.
+Two maps are there for everyone: **Where they are now**, and **Originals, backup, selection**. For the second, say how many files are on one drive only, how many have their second copy in the same place, where a fire or a theft would take both, that gray boxes don't exist yet, and that organize-me copies nothing itself.
+Copies in Google Drive are shown as likely, because only name and size speak for them. If the page says that it couldn't tell whether two folders lie on one disk, say so: it counts them as one, so it may show too little backup. All drives and computers are taken to be in one place and clouds in another, because no program can see where a drive is. If there are two drives or more, ask once whether one of them is kept somewhere else, and note the answer with
+`python3 -m organize_me place "SPARE DISK" elsewhere --work "$WORK"` (or `here`), using the drive's name on the map. The person can also choose it beside the map. Whoever has no second place gets a suggestion there: a cloud drive, or a disk at work or with family. The selection is a suggestion with reasons: ask what is missing from it.
+
+**Fast, middle and slow storage** is there for everyone too. Before `maps`, run `python3 -m organize_me speed --work "$WORK"`: it says how fast each drive is, and times a few tiny reads on drives that don't say what they are. If one stays unknown, ask the person once, for all of them together: "Is this an SSD, or a hard disk that spins?" Then `speed "DRIVE" --is ssd` or `--is disk`, with a listed folder on it. If they don't know, leave it.
+Say what lies on slower storage than it needs, and what fills a fast drive without need. These are guesses from dates, kinds and sizes: speak of folders, not of single files, and ask what they use every day.
+If **Drives in a better format** is there, show it and say what it would win, for which computers, and where the files could wait. Formatting erases a drive. organize-me never does it, and you don't either as part of these steps. If they want it, that is a job of its own, which begins with a copy of everything that has been checked.
 
 On **Where they are now**, each drive is as large as it really is: its free space is white, and hatched blocks are what is in use without being on the list, or lost to whole blocks. Say which part of each drive the listed files are, and that a look inside a drive, or the switch
 **Show whole drives, with free space**, leaves only the files. A large "In use, but not listed here" is normal on a computer's own drive, and elsewhere a hint that folders are missing. The numbers are from the day when the maps were made. For lists from before, `maps` adds them if the drive is connected.
@@ -141,6 +151,16 @@ copies on other drives. If many marks fall under one of your own answers, that a
 
 Ask: **which map feels most like your life, which names would you want, and what is in the wrong place?** Put what they say into `facets.json`, or into
 `answer --by person`, and make the maps again. When the copies have been compared, make them once more.
+
+## 7. They choose one, and organize-me ends
+There is one way their files are today, and one way they want them to be. When the person likes a map, point to **Choose this map** above it. It is there for every map that somebody could want, also for an arrangement that they dragged together.
+The page says what would be different, what isn't decided and what isn't known. **Save the description** puts `organize-me-chosen-map.zip` among their downloads: both states, for every file, with a summary to read first.
+Say these three things, in your own words:
+- organize-me ends here. It moves, copies, deletes and formats nothing, and it writes no script that would.
+- They can give the file to any assistant or person they trust. It is private: it holds the names and folders of all their files, and whoever gets it can read them.
+- What the page lists as unknown matters before anything is moved. Further copies of a file may be their only backup.
+
+If they ask you to carry it out, that is another task, outside organize-me: say so, and suggest a new session with only the folders it needs. Don't start on it from here, and don't write a script for it in this folder.
 
 ## Many folders, one collection
 Everything the person links goes on the same maps, whichever folder, drive or computer it is on. Copies among them count once, except on **Where they are now**, which shows every copy in its folder, and on **Number of copies**. If the person wonders about files shown there as not compared yet, run `copies --every --estimate`, tell them the time it gives, and leave out `--estimate` if they agree.
@@ -232,7 +252,8 @@ For people who ticked Google Drive in "Choose folders", or said yes when you ask
    Don't split the list into many small parts: small answers land in the conversation and cost more. A file that comes twice counts once. If the connector ends with an answer that has nothing in it, run `cloud --part --work "$WORK"` without a file.
    The connector doesn't promise that its list is complete. Ask it for the direct contents of three folders (`parentId`), compare them with the inventory, and tell the person if something is missing.
    For a second account, add `--computer "Work drive"` each time.
-5. Make the maps again. If pages came back too small to be saved as files, tell the person before you list more than about 1,000 files that way, because every one then passes through the conversation.
+5. The connector doesn't tell how much room the account has. Ask once: "How much storage do you have with Google? https://one.google.com/storage shows it." Note the answer: `python3 -m organize_me plan "Google Drive" "2 TB" --work "$WORK"`. Without it, the line at the top of the maps says how much the listed files take.
+6. Make the maps again. If pages came back too small to be saved as files, tell the person before you list more than about 1,000 files that way, because every one then passes through the conversation.
 
 - Never use the connector's tools that create, change, share or trash.
 - "Outside My Drive" holds the person's own files in folders that aren't on the list, mostly folders of others. A title without an ending gets the one that fits, such as ".pdf", in the list only.
@@ -242,6 +263,20 @@ For people who ticked Google Drive in "Choose folders", or said yes when you ask
 
 **OneDrive** is a folder on most Windows computers. Link and list it like any other: `run --cloud-names` also lists the folders that are only in the cloud. Claude has a Microsoft 365 connector as well, but it searches, and whether it can give a whole list is not known.
 The same goes for Dropbox and iCloud Drive: link their folder.
+
+## Phones
+For people who said yes when you asked, or who ask for it. [phones.md](phones.md) says what each phone shows on each system. The phone must be on the cable of the computer that you run on.
+1. Say that names, folders, sizes and dates of what the phone shows go to Claude, and that nothing on it is opened, copied off or changed.
+2. Ask the person for the few things that only they can do, and nothing more:
+   - **iPhone, iPad:** plug it in with a cable that carries data, unlock it, tap **Trust** when it asks and enter the passcode. On Windows, Apple Devices from the Microsoft Store has to be there and opened once.
+   - **Android on Windows or Linux:** plug it in, unlock it, pull down the notifications, tap the one about USB and choose **File transfer**.
+   - **Android on a Mac:** a Mac can't see it without Google's `adb`. With their yes, download the platform tools from https://developer.android.com/tools/releases/platform-tools, where Google asks them to accept its licence, and unpack them so that `WORK/platform-tools/adb` is there.
+     On the phone they open Settings, About phone, tap **Build number** seven times, then turn on **USB debugging** in the developer options, and tap **Allow** when it asks. Suggest turning USB debugging off again when the list is made.
+3. `python3 -m organize_me phone --work "$WORK"` lists every phone that is ready and says, for each other one, the one thing to do. With two phones, `phone "Name"` takes one. It takes seconds to minutes. If it is stopped or the cable comes out, start it again; an older list stays as it was.
+4. `covered "Phone" --computer "Phone" --state done --work "$WORK"` takes the wish off the list. Then make the maps again.
+5. Tell them how many files the phone has that are nowhere else, since those are lost with the phone, and what was not seen. `covered` has it: for an iPhone, about how many photos are only in iCloud. For an Android phone say that photos which are only in Google Photos are not counted, because neither the phone nor Google tells.
+
+Later, the same command lists the phone again and takes the place of the older list. A phone lists the same on any of the computers, and `pack` takes its list along.
 
 ## Several computers
 You can only see the computer you are on, so do steps 1 to 5 on each one, in a session there. Read contents there too, because files can't be opened from another computer.

@@ -17,7 +17,7 @@ from . import inventory, naming, several
 from .work import Refused
 
 GOOGLE = "Google Drive"
-SOURCE = several.CLOUD
+SOURCE = "cloud:"               # as several.CLOUD, which may not be loaded yet here
 MY_DRIVE = {"my drive", "mi unidad", "mon drive", "meine ablage", "il mio drive", "meu drive", "o meu disco", "mijn drive", "min enhet", "mit drev", "min disk", "m\u00f3j dysk", "\u30de\u30a4\u30c9\u30e9\u30a4\u30d6"}
 SHORTCUTS = ".shortcut-targets-by-id"       # Google's app keeps this folder beside "My Drive"
 AT_HOME = (("onedrive", "OneDrive"), ("dropbox", "Dropbox"), ("google drive", GOOGLE), ("icloud drive", "iCloud Drive"), ("iclouddrive", "iCloud Drive"))

@@ -22,7 +22,7 @@ from organize_me.facets import labels  # noqa: E402
 from organize_me.facets.rules import Facets  # noqa: E402
 from organize_me.maps import build  # noqa: E402
 
-THERE, LIKELY, PLANNED = "there", "likely", "planned"
+THERE, LIKELY, PLANNED, IN_CASE = "there", "likely", "planned", "in case"
 
 
 class Disks(unittest.TestCase):
@@ -108,7 +108,7 @@ class Map(unittest.TestCase):
         def path(v):
             return (path(k["parents"][v]) if k["parents"][v] else ()) + (k["names"][v],)
 
-        self.rows = [(i, path(v), (THERE, LIKELY, PLANNED)[s], safe) for i, v, s, safe in zip(k["files"], k["spots"], k["states"], k["safe"])]
+        self.rows = [(i, path(v), (THERE, LIKELY, PLANNED, IN_CASE)[s], safe) for i, v, s, safe in zip(k["files"], k["spots"], k["states"], k["safe"])]
         return k
 
     def section(self, name):
@@ -139,14 +139,43 @@ class Map(unittest.TestCase):
         self.lay(self.copy("three"))
         backup = Counter((r[1][1], r[2]) for r in self.section(keeping.BACKUP))
         self.assertGreater(backup["SPARE DISK", THERE], 500)
-        self.assertGreater(backup["SPARE DISK", PLANNED], 500)
+        self.assertGreater(backup[keeping.SECOND, PLANNED], 1000)
+        self.assertEqual({d for d, s in backup if s == PLANNED}, {keeping.SECOND}, "a second disk in the same place is no place for the missing copies")
         self.assertGreater(backup["Google Drive", LIKELY], 10)
         self.assertNotIn(("Google Drive", THERE), backup)
-        self.assertEqual(backup["OLD DRIVE", PLANNED], 36, "what is only on the spare disk goes to the other one")
         picked = Counter((r[1][1:4], r[2]) for r in self.section(keeping.CURATED) if r[2] != PLANNED)
         self.assertEqual({p[:3] for p, _ in picked}, {("Google Drive", "My Drive", "Portfolio")})
         planned = {r[0] for r in self.section(keeping.BACKUP) if r[2] == PLANNED}
-        self.assertEqual({r[0] for r in self.section(keeping.ORIGINALS) if not r[3]}, planned)
+        safe = {r[0]: r[3] for r in self.section(keeping.ORIGINALS)}
+        self.assertEqual({i for i, s in safe.items() if s < keeping.AWAY_LIKELY}, planned)
+        self.assertEqual(set(safe.values()), {keeping.ALONE, keeping.NEAR, keeping.AWAY_LIKELY})
+
+    def test_the_person_says_where_a_drive_is(self):
+        work = self.copy("three")
+        db = inventory.connect(work, write=True)
+        self.addCleanup(db.close)
+        with self.assertRaisesRegex(Refused, "No listed folder"):
+            marks.home(db, "Attic", "elsewhere")
+        with self.assertRaisesRegex(Refused, "here or elsewhere"):
+            marks.home(db, "SPARE DISK", "at my sister's")
+        marks.home(db, "spare disk", "elsewhere")
+        self.lay(work)
+        backup = Counter((r[1][1], r[2]) for r in self.section(keeping.BACKUP))
+        self.assertGreater(backup["SPARE DISK", PLANNED], 500, "now it is a place for the missing copies")
+        self.assertEqual(backup["OLD DRIVE", PLANNED], 36, "and what is only there goes to the other one")
+        safe = {r[0]: r[3] for r in self.section(keeping.ORIGINALS)}
+        self.assertNotIn(keeping.NEAR, safe.values())
+        self.assertGreater(Counter(safe.values())[keeping.AWAY], 500)
+        case, away = {r[0] for r in self.rows if r[2] == IN_CASE}, {i for i, s in safe.items() if s == keeping.AWAY}
+        self.assertTrue(case < away and len(away - case) < 5, "all but those with another copy in the cloud: these copies are missing if the page is told that the disk is here after all")
+        root = db.execute("SELECT id FROM roots WHERE label = 'SPARE DISK'").fetchone()[0]
+        file = {"format": marks.FORMAT, "inventory": marks.identity(db), "marks": [], "homes": [{"root": root, "place": "here"}]}
+        self.assertEqual(marks.save(db, json.dumps(file)), (1, 0))
+        self.lay(work)
+        self.assertIn(keeping.NEAR, {r[3] for r in self.section(keeping.ORIGINALS)})
+        file["homes"][0]["place"] = "on the moon"
+        with self.assertRaisesRegex(Refused, "Nothing was saved"):
+            marks.save(db, json.dumps(file))
 
     def test_two_folders_on_one_disk_are_no_backup(self):
         work = self.copy("three")
@@ -270,7 +299,7 @@ class Map(unittest.TestCase):
 
     def test_the_page_begins_with_the_two_maps_that_everyone_gets(self):
         self.lay(self.copy("one"))
-        self.assertEqual([m["name"] for m in build.gallery(self.found)[:2]], ["Where they are now", "Originals, backup and curated selection"])
+        self.assertEqual([m["name"] for m in build.gallery(self.found)[:2]], ["Where they are now", "Originals, backup, selection"])
         self.assertIn('id="kept-files"', build.build(self.found))
 
     def test_an_empty_list_makes_a_page_too(self):
