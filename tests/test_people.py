@@ -59,7 +59,7 @@ class People(unittest.TestCase):
                 self.assertIn(m["part"], (build.EVERYONE, build.WAYS, build.COPIES))
 
     def test_without_facets_the_dates_go_as_deep_as_the_files_need(self):
-        self.assertEqual({p: suggest.dates(f) for p, f in self.plain.items()}, {"student": 2, "family": 1, "workshop": 1, "retired": 1})
+        self.assertEqual({p: suggest.dates(f) for p, f in self.plain.items()}, {"student": 2, "family": 1, "workshop": 1, "retired": 1, "society": 1})
         for person, found in self.plain.items():
             ways = [m for m in build.gallery(found) if m["part"] == build.WAYS and not m["name"]]
             self.assertTrue(ways, person)

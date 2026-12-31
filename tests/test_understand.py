@@ -1,4 +1,5 @@
 """The choice of what to read, and the sharing of answers."""
+import random
 import sys
 import unittest
 from pathlib import Path
@@ -138,6 +139,25 @@ class Choosing(unittest.TestCase):
         _, done = run(files, truth, 30)
         self.assertGreater(sum(i < 50 for i in done[10:]), 15)
         self.assertEqual(Understanding(files).next(5, least_gain=1e9), [])
+
+    def test_a_small_mixed_folder_is_read_to_its_end_wherever_its_gaps_lie(self):
+        """The widest gap in time divides such a folder. That its files differ is often learned in one part, and counts in the others too."""
+        for size in (5, 8, 12):
+            for seed in range(40):
+                made, chance = 1e9, random.Random(seed)
+                files = []
+                for n in range(size):
+                    made += chance.random()
+                    files.append(("House/Loose/note%d.txt" % n, made, 1, 1))
+                u, read = Understanding(files), 0
+                while True:
+                    chosen = u.next(5, 0.3)
+                    if not chosen:
+                        break
+                    read += len(chosen)
+                    for i in chosen:
+                        u.tell(i, {"project": "matter %d" % i})
+                self.assertEqual(read, size, "gaps drawn with %d" % seed)
 
     def test_nothing_to_do(self):
         self.assertEqual(Understanding([]).next(5), [])

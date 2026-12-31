@@ -12,8 +12,9 @@ from array import array
 from collections import Counter
 from itertools import groupby
 
-from .. import aside, clock, covered, several, taken
+from .. import aside, beside, clock, covered, several, taken
 from ..clock import UTC
+from ..closed import MAIL
 from ..inventory import connect
 from . import facts
 from .rules import Facet
@@ -50,11 +51,18 @@ class Labelled:
         self.drives = []              # the drives under the listed folders with their room; space.py
         self.speed = None             # what the maps say about the speeds of storage; speed.py
         self.owned = None             # what the person owns and rents, in a line; power.py
+        self.private = b""            # why a file is suggested for no cloud, or 0; offline.py
+        self.cloud_seen = []          # folders whose names were looked over for that; cloudlook.py
+        self.cloud_doubts = {}        # file: (kind, folder) for what the person is asked about; cloudlook.py
+        self.cloud_words = []         # what the person said about clouds, by folder
         self.keeping = None           # originals, backup and curated selection
         self.names = []
         self.broken = {}              # names with a line break in them, which `names` shows with a space
+        self.mail = set()             # files that are closed for no other reason than being mail
         self.online = set()           # files of which only a placeholder is here
-        self.pieces = []              # folders that have to stay in one piece, as codes of `where`: software projects and collections
+        self.away = set()             # files that can't be opened from here: placeholders, those of other computers, and those of a cloud drive's list
+        self.beside = None            # for each file how far before it the one lies that it belongs to; beside.py
+        self.pieces = []              # folders that have to stay in one piece, as codes of `where`: software projects, saved websites and collections
         self.listed = {}              # for each folder on the maps, the day of its list
         self.addresses = {}
         self.computers = {}    # for folders on other computers
@@ -183,6 +191,8 @@ def label(rows, facets, last_year=None, roots=None, dates=None, clocks=None):
         out.day.append(NO_DAY if day is None else day)
         out.whose.append(answer)
         out.secret.append(1 if row["secret"] else 0)
+        if row["secret"] == MAIL:
+            out.mail.add(len(out.names))
         if "\n" in name:
             out.broken[len(out.names)] = name
         out.names.append(name.replace("\n", " "))
@@ -222,7 +232,7 @@ def _share(members, columns, weak, refused):
 
 def _versions(out, db, found, work):
     """The role of each file, the work it is a version of, and the places that have a copy of it."""
-    from .. import closed, keeping, power, reform, repeats, space, speed, versions          # it uses the facets, so it can't be loaded before them
+    from .. import closed, keeping, offline, power, reform, repeats, space, speed, versions          # it uses the facets, so it can't be loaded before them
     computers = dict(db.execute("SELECT id, computer FROM roots").fetchall())
     listed, no_way_in = several.closed_here(db, phones=False), several.closed_here(db)
     clouds, on = {name: computers[id] for id, (name, _, _) in found.items() if id in listed}, {name: computers[id] for id, (name, _, _) in found.items()}
@@ -239,7 +249,9 @@ def _versions(out, db, found, work):
     speed.apply(out, db, clouds, on, found)
     out.owned = power.total(db, found, out.drives, keeping.drives_of(out, clouds, on, known)[0])
     reform.apply(out, db)
+    space.add_plans(db, out.drives)         # after these two, which are about drives that a person can put files on or format
     homes = {found[r[0]][0]: r[1] for r in db.execute("SELECT root_id, place FROM homes") if r[0] in found} if several.has(db, "homes") else {}
+    offline.apply(out, db, work, {id: name for id, (name, _, _) in found.items()})
     return lambda: keeping.apply(out, clouds, on, known, likely, picks, out.drives, homes, {computers[id] for id in no_way_in - listed})
 
 
@@ -252,9 +264,17 @@ def _in_one_piece(out, db, roots):
     where = out.facet("where")
     codes = {where.path(c): c for c in range(1, len(where.names))}
     found = (codes.get((roots[root], *(p for p in path.split("/") if p))) for root, path in tops)
-    out.pieces = sorted({c for c in found if c})
-    online = {r[0] for r in db.execute("SELECT id FROM files WHERE cloud = 1")}
-    out.online = {i for i, id in enumerate(out.ids) if id in online} if online else set()
+    out.pieces = {c for c in found if c}
+    out.pieces.update(beside.sites(out.names, out.codes["where"], where.parents, where.names))
+    inside = bytearray(len(where.names))
+    for v in range(1, len(where.names)):          # one that lies inside another is part of it
+        if inside[where.parents[v]]:
+            out.pieces.discard(v)
+        inside[v] = inside[where.parents[v]] or v in out.pieces
+    out.pieces = sorted(out.pieces)
+    away = dict(db.execute("SELECT id, cloud FROM files WHERE cloud != 0"))
+    out.away = {i for i, id in enumerate(out.ids) if id in away} if away else set()
+    out.online = {i for i in out.away if away[out.ids[i]] == 1}
     out.listed = {roots[r[0]]: datetime.datetime.fromtimestamp(r[1]).strftime("%Y-%m-%d") for r in db.execute("SELECT id, finished FROM roots WHERE finished IS NOT NULL") if r[0] in roots}
 
 
@@ -272,6 +292,7 @@ def label_inventory(path, facets):
         answer = "CASE WHEN answer = 'theirs' AND rule NOT IN ('copy', 'person', 'collected') AND (confidence < %s OR confidence < %s AND rule IN (%s)) AND kind IN (%s) THEN 'unsure' ELSE answer END AS answer" % (
             LITTLE, DOUBT, listed(DOUBTFUL), listed((*known_kinds, "ebook")))
         out = label(db.execute(f"SELECT {COLUMNS.replace('answer', answer)} FROM inventory WHERE sidecar = 0"), facets, last_year, roots, dates, clocks)
+        out.beside = beside.leads([out.broken.get(i, name) for i, name in enumerate(out.names)], out.codes["where"])
         out.addresses = {name: path for name, path, _ in found.values()}
         out.computers = {name: computer for name, _, computer in found.values() if computer}
         out.coverage = covered.coverage(db)

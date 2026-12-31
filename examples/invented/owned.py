@@ -53,7 +53,7 @@ def build(work):
     for root, in db.execute("SELECT id FROM roots WHERE id NOT IN (SELECT root_id FROM joined)").fetchall():
         power.note(db, root, MINI)
     db.execute("UPDATE roots SET computer = 'Kitchen Mac' WHERE computer = 'invented'")
-    power.plan(db, "Google Drive", "100 GB")
+    power.plan(db, "Google Drive", "100 GB", "38 GB")
     db.close()
     with working.Job(work, "join", say=lambda text: None, pause="none") as job:
         for name, machine, places, files in OTHERS:

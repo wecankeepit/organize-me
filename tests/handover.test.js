@@ -4,7 +4,7 @@ const E = require("../organize_me/maps/engine.js");
 const H = require("../organize_me/maps/handover.js");
 const zlib = require("node:zlib");
 
-/** Invented files as [name, folder, person, size, set of copies, whose, in a library]. */
+/** Invented files as [name, folder, person, size, set of copies, whose, in a library, how far before it the file lies that it belongs to]. */
 function make(rows) {
   const facet = (id, texts) => {
     const names = [""];
@@ -30,6 +30,7 @@ function make(rows) {
     whose: Uint8Array.from(rows, (r) => r[5] ?? 0),
     bundled: Uint8Array.from(rows, (r) => r[6] ?? 0),
     copies: new Uint16Array(rows.length).fill(1),
+    beside: Int32Array.from(rows, (r) => r[7] ?? 0),
     sets: Uint32Array.from(rows, (r) => r[4] ?? 0),
     rank: Uint16Array.from(rows, (r) => (r[4] && seen.has(r[4]) ? 1 : (seen.add(r[4]), 0))),
     once: true,
@@ -64,6 +65,26 @@ test("each file is where its box is, and no two files get one name", () => {
   const p = chosen(data, [{ f: "person", d: 2 }]);
   assert.deepEqual([0, 1, 2, 3, 4, 5].map((i) => folderOf(p, i)), ["Family/Maya", "Family/Maya", "Family/Maya", "Family", "Work", "No person found"]);
   assert.deepEqual([...p.renamed], [[3, "maya (2)"], [1, "A (3).JPG"]], "a file can't have the name of a folder beside it either");
+});
+
+test("no map parts a photo from its film, its edits and its raw file", () => {
+  const data = make([
+    ["1.jpg", "D/x", "Maya"], ["1.mov", "D/x", "Films", 1, 0, 0, 0, 1], ["1.jpg.xmp", "D/x", "", 1, 0, 2, 0, 2], ["1.nef", "D/x", "", 1, 0, 0, 0, 3],
+    ["1.jpg", "D/y", "Maya"], ["1.mov", "D/y", "", 1, 0, 0, 0, 1], ["2.jpg", "D/x", "Ivo"], ["2.mov", "D/x", "", 1, 0, 0, 0, 1],
+  ]);
+  const p = chosen(data, [{ f: "person", d: 1 }], { closed: [0, 0, 0, 0, 0, 0, 0, 1] });
+  assert.deepEqual([0, 1, 2, 3, 4, 5].map((i) => folderOf(p, i)), Array(6).fill("Maya"));
+  assert.deepEqual([p.renamed.get(4), p.renamed.get(5)], ["1 (2).jpg", "1 (2).mov"]);
+  assert.deepEqual([p.what[6], p.there[6], p.what[7]], [H.STAYS, H.WITH_ANOTHER, H.CLOSED], "a photo stays with a film that can't be named");
+});
+
+test("copies of a photo and its film come together, whichever folder each is taken from", () => {
+  const pair = (at, a, b) => [["1.jpg", at, "Maya", 1, a], ["1.mov", at, "Maya", 1, b, 0, 0, 1]];
+  const both = make([...pair("D/x", 1, 2), ...pair("D/y", 1, 2)]);
+  both.rank = Uint16Array.from([0, 1, 1, 0]); // the photo of one folder, the film of the other
+  assert.deepEqual([...chosen(both, [{ f: "person", d: 1 }]).what], [H.PLACED, H.COPY, H.COPY, H.PLACED]);
+  const one = make([...pair("D/x", 1, 2), ...pair("D/y", 0, 2), ["2.jpg", "D/x", "Ivo"]]);
+  assert.deepEqual([...chosen(one, [{ f: "person", d: 1 }]).what], Array(5).fill(H.PLACED), "another photo with the same film keeps it");
 });
 
 test("the map's folders can exist on every system", () => {
@@ -105,6 +126,23 @@ test("a folder that belongs together is one row, and stays open when the map spr
   assert.equal(chosen(library, [{ f: "person", d: 1 }]).items[0].files, 2);
 });
 
+test("a library without a new place is one row, whatever its files are called", () => {
+  const lib = (name, folder, person, set = 0, whose = 0) => [name, folder, person, 3, set, whose, 1];
+  const data = make([lib("1.jpg", "D/A.photoslibrary", "", 0, 2), lib("1.jpg", "D/A.photoslibrary", "", 0, 2), ["a.jpg", "D/x", "Ivo", 3, 7], ["b.jpg", "D/x", "Ivo", 3, 8],
+    lib("1.jpg", "D/B.photoslibrary", "Ivo", 7), lib("1.jpg", "D/B.photoslibrary", "Ivo", 8), lib("1.jpg", "D/B.photoslibrary", "", 0, 2), lib("logins", "D/C.app", "", 0, 2)]);
+  const p = chosen(data, [{ f: "person", d: 1 }], { closed: [0, 0, 0, 0, 0, 0, 0, 1] });
+  const text = written(data, p);
+  const open = text["not-decided.csv"].split("\r\n").slice(1, -1);
+  const stays = text["stays.csv"].split("\r\n").slice(1, -1);
+  assert.equal(open.length, 1);
+  assert.match(open[0], /^w\d+,whole folder,Disk,\/D,B\.photoslibrary,,,,9,,,"The whole folder, because its 3 files belong together\. The map shows the content of 2 of them once/);
+  assert.equal(stays.length, 1);
+  assert.match(stays[0], /^w\d+,Disk,\/D,A\.photoslibrary,6,,,"The whole folder, because its 2 files belong together\. It is generally downloadable\."/);
+  assert.ok(!/1\.jpg|C\.app|logins/.test(Object.values(text).join("")), "no file inside a library, and no library that is closed altogether");
+  const c = H.count(data, p, ctx(data));
+  assert.deepEqual([c.placed, c.copies, c.open, c.openFiles, c.stays, c.closed], [2, 2, 1, 1, 2, 1]);
+});
+
 test("a map that adds copies moves nothing", () => {
   const data = make([["a", "D/x", "", 5], ["a", "D/y", "", 6], ["1.jpg", "D/My.photoslibrary", "", 7, 0, 0, 1], ["2.jpg", "D/My.photoslibrary", "", 8, 0, 0, 1], ["key", "D/x", "", 1]]);
   const names = ["", "Originals", "Disk", "Backup", "Spare", "Not there yet", "x", "My.photoslibrary", "Curated selection", "Cloud", "Picked"];
@@ -119,6 +157,7 @@ test("a map that adds copies moves nothing", () => {
   assert.match(text[2], /,Cloud,Curated selection\/Picked,a,5,/);
   assert.match(text[3], /,Cloud,Curated selection\/Picked,a \(2\),6,/);
   assert.equal(H.count(data, p, ctx(data)).extra, 5);
+  assert.deepEqual(written(data, p)["stays.csv"].split("\r\n").slice(1, -1).map((x) => x.split(",")[3]), ["My.photoslibrary", "a", "a"]);
 });
 
 test("a kind of storage is a place, with today's folders in it", () => {
@@ -128,6 +167,15 @@ test("a kind of storage is a place, with today's folders in it", () => {
   assert.deepEqual([...p.what], [H.PLACED, H.STAYS, H.PLACED]);
   assert.equal(p.there[1], 1);
   assert.deepEqual([p.shelves[p.to[2]].on, p.shelves[p.to[2]].path], ["Fast", "D/y"]);
+});
+
+test("a photo stays on its drive with its film, or goes with it", () => {
+  const data = make([["1.jpg", "D/x", "Fast"], ["1.mov", "D/x", "Slow", 1, 0, 0, 0, 1], ["2.jpg", "D/x", "Slow"], ["2.mov", "D/x", "Fast", 1, 0, 0, 0, 1]]);
+  const outer = { to: (g) => data.facet.person.names[g.v], now: (i) => i > 0, folders: (v) => E.valuePath(data.facet.where, v) };
+  const p = chosen(data, [{ f: "person", d: 1 }], { outer });
+  assert.deepEqual([...p.what], [H.PLACED, H.PLACED, H.STAYS, H.STAYS]);
+  const q = chosen(data, [{ f: "person", d: 1 }], { outer: { ...outer, now: (i) => i === 0 } });
+  assert.deepEqual([q.what[0], q.what[1], q.there[1]], [H.STAYS, H.STAYS, H.WITH_ANOTHER]);
 });
 
 test("a folder that belongs together goes to another kind of storage whole, or not at all", () => {

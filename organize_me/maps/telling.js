@@ -27,13 +27,12 @@ const Telling = (() => {
     fit: "What lies on storage that is too slow for it?",
     format: "Drives keep their files in different ways.",
   };
-  const one = (s) => (s.f === "when" && s.d > 1 ? "month" : ONE[s.f]);
-
   /**
    * The words for a path of {f, d}. `facet` gives a facet by its id: {label, asks}. A facet that was made for this person can have any name, in any language, so its
-   * name and its question are quoted and never bent into a sentence.
+   * name and its question are quoted and never bent into a sentence. With `months` all files are of one year, so that the first step by date makes months.
    */
-  function tell(path, facet) {
+  function tell(path, facet, months = false) {
+    const one = (s) => (s.f === "when" && (months || s.d > 1) ? "month" : ONE[s.f]);
     const [first, ...rest] = path;
     const names = rest.map((s) => (s.f === "role" ? "state" : one(s) ?? `“${facet(s.f).label}”`));
     const inside = rest.map((s) => one(s) ?? `answer to “${facet(s.f).asks}”`);
@@ -127,7 +126,7 @@ const Telling = (() => {
 
   // ---------- on the page ----------
 
-  function start({ el, data, nf, drives, bytes, colour, label, names, needNames, keeping }) {
+  function start({ el, data, joined, nf, drives, bytes, colour, label, names, needNames, keeping }) {
     const NS = "http://www.w3.org/2000/svg";
     function shape(d, name, box) {
       const svg = document.createElementNS(NS, "svg");
@@ -154,7 +153,7 @@ const Telling = (() => {
 
     /** Folders with a few files in them, as a file window would list them. With `moves`, today's folders stand beside them and the files can travel. */
     function folders(path, keep, moves) {
-      const p = plan(data, path, keep);
+      const p = plan(joined(path), path, keep);
       if (!p.rows.length) return null;
       const sheets = [];
       const to = el("ul", {}, ...p.rows.map(({ g, inside, files }) => line(folder(colour(g)), label(g), listed(inside.map(label), 5), files.map((x) => {
@@ -211,7 +210,7 @@ const Telling = (() => {
     }
 
     /** Each drive with its format of today, the suggested one, and the room that would win. */
-    const formats = () => el("div", { class: "idea" }, el("ul", {}, ...drives.filter((d) => d.better).slice(0, FOLDERS).map((d) => line(folder(colour(null)), d.name, `${d.format} today, better as ${d.better.options[0].to}`, [el("em", {}, d.better.options[0].room ? `${bytes(d.better.options[0].room)} more room` : d.better.options[0].short)]))));
+    const formats = () => el("div", { class: "idea" }, el("ul", {}, ...drives.filter((d) => d.better).slice(0, FOLDERS).map((d) => line(folder(colour(null)), d.name, `${d.format} today, better as ${d.better.options[0].as}`, [el("em", {}, d.better.options[0].room ? `${bytes(d.better.options[0].room)} more room` : d.better.options[0].short)]))));
 
     /** The picture of a map, or nothing when there are no files to draw. */
     async function picture(m, keep, { moves = false } = {}) {

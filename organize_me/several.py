@@ -251,7 +251,9 @@ def _one(job, r, who, computer, tables, facts):
     if "machines" in tables:    # an older program's list says nothing, and then what is known stays
         db.execute("INSERT OR REPLACE INTO main.machines SELECT ?, facts FROM other.machines WHERE root_id = ?", (root, r["id"]))
     if "plans" in tables:
-        db.execute("INSERT OR IGNORE INTO main.plans SELECT ?, bytes FROM other.plans WHERE root_id = ?", (root, r["id"]))
+        whole = any(c[1] == "used" for c in db.execute("PRAGMA other.table_info(plans)"))
+        db.execute("INSERT OR REPLACE INTO main.plans (root_id, bytes, used, said) SELECT ?, %s FROM other.plans o WHERE root_id = ? AND NOT EXISTS (SELECT 1 FROM main.plans m WHERE m.root_id = ? AND COALESCE(m.said, 0) >= COALESCE(%s, 0))"
+                   % ("bytes, used, said" if whole else inventory.OLD_PLAN + ", NULL, NULL", "o.said" if whole else "NULL"), (root, r["id"], root))
     if "media" in tables:       # what the person said here of that drive outlives a newer list that knows less
         db.execute("INSERT OR REPLACE INTO main.media SELECT ?, kind, link, how FROM other.media o WHERE root_id = ? AND (kind != '' OR NOT EXISTS (SELECT 1 FROM main.media WHERE root_id = ? AND kind != ''))", (root, r["id"], root))
     if "picks" in tables:

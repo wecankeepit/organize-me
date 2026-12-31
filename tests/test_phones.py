@@ -197,9 +197,9 @@ class OnTheCable(unittest.TestCase):
             self.assertNotEqual(k["home"], example.IPHONE)
             return {path(v)[:2] for v, s in zip(k["spots"], k["states"]) if s == keeping.PLANNED}
 
-        self.assertEqual({p for p in planned() if p[0] == "Backup"}, {("Backup", keeping.SECOND)}, "phones and laptop are in one place")
+        self.assertEqual({p for p in planned() if p[0] == "Backup"}, {("Backup", keeping.SECOND), ("Backup", keeping.OFFLINE)}, "phones and laptop are in one place, and a rental contract needs a place that is no cloud")
         self.assertEqual(quietly("place", example.LAPTOP, "elsewhere", "--work", self.work)[0], 0)
-        self.assertEqual({p for p in planned() if p[0] == "Backup"} - {("Backup", keeping.SECOND)}, {("Backup", example.LAPTOP)})
+        self.assertEqual({p for p in planned() if p[0] == "Backup"} - {("Backup", keeping.SECOND), ("Backup", keeping.OFFLINE)}, {("Backup", example.LAPTOP)})
         self.assertNotIn(example.IPHONE, {p[1] for p in planned()})
 
     def test_a_packed_list_takes_the_phone_along(self):

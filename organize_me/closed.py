@@ -7,6 +7,7 @@ import json
 import os
 import re
 import sqlite3
+from contextlib import contextmanager
 from pathlib import Path
 
 from . import inventory, keys, naming, records
@@ -86,6 +87,18 @@ def listing(db):
     db.execute("DELETE FROM meta WHERE key = 'profiles'")
     if guard:
         guard.forget()
+
+
+@contextmanager
+def readings(work):
+    """The database with what was read, for looking only, or None if nothing was read yet."""
+    path = Path(work) / "files.readings.sqlite"
+    db = sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=60) if path.exists() else None
+    try:
+        yield db
+    finally:
+        if db:
+            db.close()
 
 
 def allowed(work):
@@ -191,7 +204,7 @@ def may(secret, ext):
 
 ABOUT = ("reads", "looked", "proofs", "taken", "brought")                 # in the list
 READ = ("opened", "readings", "known", "traces", "judged", "seen", "checks", "doubted", "drawn", "outlines", "twins", "kept_back", "in_refused")       # in the readings
-PACKETS = ("to-read.txt", "to-look-over.txt", "to-see.txt", "to-compare.txt", "to-describe.jsonl")
+PACKETS = ("to-read.txt", "to-look-over.txt", "to-look-over-for-cloud.txt", "doubtful-for-cloud.txt", "to-see.txt", "to-compare.txt", "to-describe.jsonl")
 
 
 def drop(job, readings=None):

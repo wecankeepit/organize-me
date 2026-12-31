@@ -101,6 +101,12 @@ def called(facts):
     return HEALTH if facts.get("home") != "elsewhere" and _CALLED.search(said) else None
 
 
+def named(name):
+    """Whether a file's or folder's name alone says that it holds such records about health."""
+    name = re.sub(r"[_-]+", " ", name)
+    return bool(_LISTS.search(name) or _CALLED.search(name))
+
+
 class Watch:
     """What is found while files are opened: marks such files, and closes a folder where many lie. `readings` is the database with what was kept."""
 

@@ -1,0 +1,153 @@
+{
+  "facets": [
+    {
+      "id": "job",
+      "name": "What it is for",
+      "asks": "Which side of the society, or home?",
+      "values": [
+        {
+          "name": "Running the society",
+          "folders": [
+            "Society/Committee"
+          ]
+        },
+        {
+          "name": "Collecting",
+          "folders": [
+            "Society/Archive"
+          ]
+        },
+        {
+          "name": "Telling others",
+          "folders": [
+            "Society/Newsletter",
+            "Society/Exhibitions",
+            "Society/Talks"
+          ]
+        },
+        {
+          "name": "Out and about",
+          "folders": [
+            "Photos"
+          ]
+        },
+        {
+          "name": "Home",
+          "folders": [
+            "Home"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "teller",
+      "name": "Who told it",
+      "asks": "Whose memories are these?",
+      "values": [
+        {
+          "name": "Ada Finch",
+          "words": [
+            "ada finch"
+          ]
+        },
+        {
+          "name": "Bram Oakes",
+          "words": [
+            "bram oakes"
+          ]
+        },
+        {
+          "name": "Clara Whitlow",
+          "words": [
+            "clara whitlow"
+          ]
+        },
+        {
+          "name": "Dev Harker",
+          "words": [
+            "dev harker"
+          ]
+        },
+        {
+          "name": "Elsie Marlow",
+          "words": [
+            "elsie marlow"
+          ]
+        },
+        {
+          "name": "Frank Tully",
+          "words": [
+            "frank tully"
+          ]
+        },
+        {
+          "name": "Greta Lunn",
+          "words": [
+            "greta lunn"
+          ]
+        },
+        {
+          "name": "Hugh Pell",
+          "words": [
+            "hugh pell"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "project",
+      "name": "Subject",
+      "asks": "Which piece of local history?",
+      "values": [
+        {
+          "name": "Mill strike",
+          "words": [
+            "mill strike"
+          ]
+        },
+        {
+          "name": "Canal",
+          "words": [
+            "canal"
+          ]
+        },
+        {
+          "name": "Village school",
+          "words": [
+            "village school"
+          ]
+        },
+        {
+          "name": "Railway halt",
+          "words": [
+            "railway halt"
+          ]
+        }
+      ]
+    }
+  ],
+  "maps": [
+    {
+      "name": "Collect, tell, run",
+      "motto": "What the society is there for.",
+      "says": "The society’s work by what it is for, with photos and papers from home beside it, by year.",
+      "path": [
+        "job",
+        "when"
+      ],
+      "size": "files"
+    },
+    {
+      "name": "One shelf per voice",
+      "motto": "Everything that one person told us.",
+      "says": "A folder for each person who was interviewed, with drafts and final transcripts apart.",
+      "inside": "Society laptop/Society/Archive/Oral history/Interviews/Transcripts",
+      "loose": true,
+      "path": [
+        "teller",
+        "role"
+      ],
+      "size": "files"
+    }
+  ]
+}

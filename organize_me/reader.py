@@ -24,7 +24,7 @@ from . import alike, clock, closed, contents, grounds, inventory, others, pictur
 from .facets.words import words
 from .read import need_drive
 from .scan import disk_path
-from .understand import Evidence, Understanding
+from .understand import Evidence, Understanding, Within
 from .work import Refused
 
 FILE_NAME = "files.readings.sqlite"
@@ -36,6 +36,8 @@ PICTURES = tuple("." + e for e in sorted({*pictures.READERS, *pictures.ONLY_SIPS
 LOOSE = ("document", "other", "data")                         # kinds so wide that a type is shared only among files of one ending
 AT_ONCE = 20                                                 # files chosen before their answers count for the next choice
 WORTH = 1.0                                                  # the gate: files that one more reading should put right, at least
+WORTH_INSIDE = 0.3                                           # the same for one folder that somebody picked: in a mixed one, each reading helps only its own file
+LOOKED = ("read", "seen", "together", "alike", "model", "code")        # facts from a look into the file. "shared" and "series" come from its neighbors
 NEAR = 10.0                                                  # kilometers in which two photos are in the same town
 A_DATE = re.compile(r"(?:19|20)\d\d(?:-(?:0[1-9]|1[0-2])(?:-(?:0[1-9]|[12]\d|3[01]))?)?")
 PLAIN_PHOTO = {"camera", "made", "place", "program", "width", "height"}      # details of a photo that need no reader
@@ -145,6 +147,23 @@ def allow(job, folder, who, with_records=False):
         closed.guard.forget()
 
 
+def listed_at(db, folder):
+    """[(root id, path)] of a listed folder, given by its path in the list, by the same behind its drive's name or the name it has on the maps, or by its place on the disk."""
+    from .several import shown_as
+    shown = shown_as(db)
+    given, found = folder.replace("\\", "/").rstrip("/"), []
+    for r in db.execute("SELECT id, label, path FROM roots").fetchall():
+        for before in ("", r["label"], shown[r["id"]][0].replace("\\", "/").rstrip("/"), r["path"].replace("\\", "/").rstrip("/")):
+            if before and given != before and not given.startswith(before + "/"):
+                continue
+            path = given[len(before):].strip("/")
+            if (r["id"], path) not in found and db.execute("SELECT 1 FROM dirs WHERE root_id = ? AND path = ?", (r["id"], path)).fetchone():
+                found.append((r["id"], path))
+    if not found:
+        raise Refused("That folder is not in the inventory: %s" % folder)
+    return found
+
+
 def _hidden_in(now, before):
     """Whether `now` is the text `before` with something hidden in it."""
     parts = HIDDEN.split(now)
@@ -162,8 +181,9 @@ def _hidden_in(now, before):
 class Reading:
     """One session of choosing and learning. Everything told before is taken in again first, so it can stop at any time."""
 
-    def __init__(self, job, who):
-        self.job, self.who = job, who
+    def __init__(self, job, who, inside=None):
+        """`inside` names one listed folder, and then `next`, `looking` and `describe` choose only among its files."""
+        self.job, self.who, self.folder, self.inside = job, who, inside, None
         self.db, self.clocks = connect(job.work), {}
         closed.by_person(job)
         self.watch = records.Watch(job, self.db)
@@ -225,6 +245,24 @@ class Reading:
         for r in self.db.execute("SELECT o.file_id FROM opened o LEFT JOIN readings r ON r.file_id = o.file_id WHERE o.failed IS NOT NULL AND r.file_id IS NULL"):
             self._take(r["file_id"], None)
         self.understanding.reserve([self.number[r[0]] for r in self.db.execute("SELECT file_id FROM judged") if r[0] in self.number])
+        if inside is not None:
+            self.inside = self._items_in(inside)
+            self.understanding = Within(self.understanding, [self.number[i] for i in self.inside if i in self.number])
+
+    def _items_in(self, folder):
+        """The items that stand for the files in this folder. The one that stands for a file with copies may lie elsewhere."""
+        inside, copies, whole = set(), set(), set()
+        for root, path in listed_at(self.job.db, folder):
+            for id, copy, bundle in self.job.db.execute("SELECT id, copy_group, bundle_id FROM inventory WHERE root_id = ? AND (? = '' OR folder = ? OR substr(folder, 1, ?) = ?)",
+                                                        (root, path, path, len(path) + 1, path + "/")):
+                inside.add(id)
+                copies.add(copy)
+                whole.add(bundle)
+        copies.discard(None)
+        whole.discard(None)
+        if copies or whole:
+            inside.update(id for id, copy, bundle in self.job.db.execute("SELECT id, copy_group, bundle_id FROM inventory WHERE copy_group IS NOT NULL OR bundle_id IS NOT NULL") if copy in copies or bundle in whole)
+        return inside & (self.number.keys() | {p[0] for p in self.pictures})
 
     def close(self):
         self.job.db.commit()
@@ -352,7 +390,8 @@ class Reading:
         `check` files more are drawn at random, to see whether what was shared with them is right.
         """
         waiting = [r["file_id"] for r in self.db.execute(WAITING)]
-        ready = [i for i in waiting if i in self.number][:count]
+        here = self.number.keys() if self.inside is None else self.number.keys() & self.inside
+        ready = [i for i in waiting if i in here][:count]
         self.understanding.reserve([self.number[i] for i in waiting if i in self.number])
         self.job.uses_drive = True
         for i in [i for i in ready if self.db.execute("SELECT text IS NULL FROM opened WHERE file_id = ?", (i,)).fetchone()[0]]:       # its answer was taken back
@@ -362,8 +401,8 @@ class Reading:
                 self.understanding.tell(self.number[i], None)
         self.reached = False
         tried, photos = 0, {id for id, kind in zip(self.items, self.kinds) if kind == "photo"}
-        drawn = self.draw(check // 2, "compare", self.number.keys() - photos) if check else []        # half of them where `compare` has told something
-        for i in drawn + self.draw(check - len(drawn), "texts", self.number.keys() - photos - set(drawn)) if check else ():
+        drawn = self.draw(check // 2, "compare", here - photos) if check else []        # half of them where `compare` has told something
+        for i in drawn + self.draw(check - len(drawn), "texts", here - photos - set(drawn)) if check else ():
             self.job.check("Opening a file drawn at random")
             self.understanding.reserve([self.number[i]])
             if self._open(i):
@@ -1023,6 +1062,24 @@ class Reading:
         return ["%s files are the person's own or may be. This is what is known about them:" % format(len(kept), ","), *count_known(
             json.loads(r["facts"]) for r in self.db.execute("SELECT file_id, facts FROM known") if r["file_id"] in kept)(len(kept)),
             "  What is shared can be wrong; the checks below say how often it was. The maps also count suggested names."]
+
+    def gates_inside(self, worth=WORTH_INSIDE):
+        """How far the passes have come in the picked folder, and what is left to take there."""
+        files = 0
+        for root, path in listed_at(self.job.db, self.folder):
+            files += self.job.db.execute("SELECT COUNT(*) FROM inventory WHERE sidecar = 0 AND root_id = ? AND (? = '' OR folder = ? OR substr(folder, 1, ?) = ?)", (root, path, path, len(path) + 1, path + "/")).fetchone()[0]
+        facts = {r["file_id"]: json.loads(r["facts"]) for r in self.db.execute("SELECT file_id, facts FROM known") if r["file_id"] in self.inside}
+        looked = {i for i, f in facts.items() if any(v[2] in LOOKED for v in f.values())}
+        told = {i for i, f in facts.items() if f and i not in looked}
+        n, look = lambda x: format(x, ","), self.looking()  # noqa: E731
+        own = {i for i in self.inside if self.number.get(i) not in self.theirs} - {i for i, theirs, _ in self.pictures if theirs}
+        return ["%s: %s files are listed there. %s items may be opened, copies counted once, and %s of these are probably the person's own." % (self.folder or "Everything", n(files), n(len(self.inside)), n(len(own))),
+                "  %s were looked into, by a reader, by eye or by code." % n(len(looked)),
+                "  %s know only what files around them told or their place in a series." % n(len(told)),
+                "  %s have nothing but their name, folder and dates." % n(len(self.inside) - len(looked) - len(told)),
+                "`next --inside`: about %s more readings if files side by side agree, and at most %s." % (n(self.understanding.still_to_read(worth)), n(self.understanding.still_to_read(0))),
+                "`pictures --inside`: about %s more pictures if files side by side agree, and at most %s." % (n(look.understanding.still_to_read(worth)), n(look.understanding.still_to_read(0))),
+                "The gate stands at --worth %g. The other files there stay closed, are from elsewhere, empty or only in the cloud, or are copies and parts of these." % worth]
 
     def gates(self, worth=WORTH):
         """How many files stand at each gate, and what the next pass would take: lines for Claude to read and tell."""

@@ -7,6 +7,7 @@ import sqlite3
 from pathlib import Path
 
 FORMAT = 1
+OLD_PLAN = "CAST(bytes * CASE WHEN bytes < 1e12 THEN 1.073741824 ELSE 1.099511627776 END AS INTEGER)"      # the first version took a GB of a plan for 1,000,000,000 bytes
 FILE_NAME = "files.inventory.sqlite"  # .gitignore already refuses this name
 
 SCHEMA = """
@@ -152,10 +153,23 @@ CREATE TABLE IF NOT EXISTS room (
 -- The processors and graphics of the computer that a listed folder is on; power.py explains it.
 CREATE TABLE IF NOT EXISTS machines (root_id INTEGER PRIMARY KEY REFERENCES roots(id), facts TEXT NOT NULL);
 -- The room in a cloud drive that the person pays for or gets, in bytes, as they said.
-CREATE TABLE IF NOT EXISTS plans (root_id INTEGER PRIMARY KEY REFERENCES roots(id), bytes INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS plans (
+  root_id INTEGER PRIMARY KEY REFERENCES roots(id),
+  bytes INTEGER NOT NULL,
+  used INTEGER,                   -- in use in all, with mail, photos and what else counts; empty if they didn't say
+  said REAL                       -- when, in seconds since 1970, UTC
+);
 
 -- Where the drive under a listed folder is, as the person said: here, or elsewhere, so that a fire here would leave it. Without a row it is here, and a cloud drive elsewhere.
 CREATE TABLE IF NOT EXISTS homes (root_id INTEGER PRIMARY KEY REFERENCES roots(id), place TEXT NOT NULL);
+
+-- Folders whose names Claude looked over before a copy in a cloud was suggested: go, or hold for a doubtful one (loose: only the files directly in it, free: an ordinary one inside), which waits for the person's word in `clouds`; cloudlook.py explains it.
+CREATE TABLE IF NOT EXISTS cloud_looks (root_id INTEGER REFERENCES roots(id), folder TEXT, answer TEXT NOT NULL, why TEXT, kind TEXT, PRIMARY KEY (root_id, folder)) WITHOUT ROWID;
+-- What the person said about a whole kind of doubtful things: yes for a folder that they were asked about, or no for all of the kind, with root 0 and no folder.
+CREATE TABLE IF NOT EXISTS cloud_kinds (kind TEXT, root_id INTEGER, folder TEXT, answer TEXT NOT NULL, PRIMARY KEY (kind, root_id, folder)) WITHOUT ROWID;
+
+-- What the person said about copies in a cloud, for a folder and all in it: yes or no. Without a row, offline.py says which files are kept from clouds.
+CREATE TABLE IF NOT EXISTS clouds (root_id INTEGER REFERENCES roots(id), folder TEXT, answer TEXT NOT NULL, PRIMARY KEY (root_id, folder)) WITHOUT ROWID;
 
 -- What kind of drive a listed folder lies on; media.py explains it.
 CREATE TABLE IF NOT EXISTS media (
@@ -216,6 +230,12 @@ def connect(path, write=False):
         db.executescript(SCHEMA)
         if "camera" not in {r[1] for r in db.execute("PRAGMA table_info(taken)")}:           # a list from before
             db.execute("ALTER TABLE taken ADD COLUMN camera INTEGER")
+        if "kind" not in {r[1] for r in db.execute("PRAGMA table_info(cloud_looks)")}:
+            db.execute("ALTER TABLE cloud_looks ADD COLUMN kind TEXT")
+        if "used" not in {r[1] for r in db.execute("PRAGMA table_info(plans)")}:
+            for column in ("used INTEGER", "said REAL"):
+                db.execute("ALTER TABLE plans ADD COLUMN %s" % column)
+            db.execute("UPDATE plans SET bytes = %s" % OLD_PLAN)
         db.execute("INSERT OR IGNORE INTO meta VALUES ('format', ?)", (str(FORMAT),))
         db.commit()
     else:

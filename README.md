@@ -5,7 +5,7 @@ could get again, and draws maps of how yours could be organized. You choose the 
 
 **organize-me works alongside an AI desktop app and can't start without one.** Today that is the [Claude desktop app](https://claude.com/download), with a paid plan: Claude runs organize-me for you.
 
-![Five maps of the same files: where they are now, originals with a backup and a selection, fast and slow storage, by people, and by parts of a life](docs/maps.png)
+![Five maps of the same files: where they are now, originals with a backup and a selection, the inside of one folder arranged by year, by people, and by parts of a life](docs/maps.png)
 
 *An invented person's files: where they are now, how they would look with a backup, and folders that they could live in.*
 
@@ -45,7 +45,7 @@ The steps that Claude follows are in [docs/steps.md](docs/steps.md).
 - It leaves the drive alone from 02:30 to 06:00, when backups often run. `--pause` changes that.
 - Everything it writes is in one work folder, which stays under 5 GB. A million files take about 130 MB.
 
-What Claude reads goes to Claude: names and folders, the first page of some files, and small versions of some pictures. A scan without text goes as a picture of its first page. The rest stays on your computer.
+What Claude reads goes to Claude: names and folders, also those that it looks over before a copy in a cloud is suggested, the first page of some files, and small versions of some pictures. A scan without text goes as a picture of its first page. The rest stays on your computer.
 If you let a small model on another of your computers write descriptions, the names and first pages of those files travel there, and Claude gets only what that model was unsure of.
 
 ## Run, stop, go on
@@ -195,7 +195,7 @@ then hold for new maps and other drives too. To try it on four invented computer
 The result is one file that other programs can read: [INVENTORY.md](INVENTORY.md). Other programs can also hand in a list of files: [LISTS.md](LISTS.md) has the format, and `join` takes it in.
 
 ## Not done yet
-- The description of a chosen map was tried on invented files only, with up to 2 million of them, and no assistant has carried one out yet. For files in a photo library it names the library and not each file. It doesn't say whether a new path is too long for a system.
+- The description of a chosen map was tried on invented files only, with up to 2 million of them, and no assistant has carried one out yet. It doesn't say whether a new path is too long for a system.
 - Phones were tried only on invented ones: a stand-in for Apple's service and one for `adb`, both on Linux. No real phone has been listed yet, and the way through Windows' own view was tried with made-up answers only.
 - Reading what is in the files, and the names suggested from it, have been tried almost only on invented files. Looking at pictures has been tried only on drawn ones, and only on Linux. A small model for descriptions has not run yet, only a stand-in. The design and the trials are in [docs/understanding.md](docs/understanding.md).
 - Download marks are read from the `._` files on exFAT and network drives, not yet from a Mac's or a PC's own disk.
@@ -229,6 +229,10 @@ Copies count once unless you untick that. The steps for Claude are in [docs/face
 Each map has a title, a motto, a sentence and a small picture of the idea, drawn from your own files, so nobody has to know what a treemap is. **Watch a few files move** shows how some of them would get there from today's folders.
 The maps in the middle of the page are imagined for you, and none is the right one. A student gets other maps than a family or a workshop.
 
+Your main folders may be fine, and one folder five levels down may not. So **Deep inside your folders** goes through every folder by itself, at any depth. It names one only for a reason you can check, such as 192 loose files about eight people, or drafts beside finished versions,
+and shows its inside today and another way, while everything around it stays. Another way has to be clearly better than today's folders, and it never parts a photo from its edits or a film from its subtitles. If none stands out, it says so. Each says what it rests on: names and dates, or what is in the files. The more Claude has read, the more of these there are, and they needn't all be ready at once.
+You can also open any other folder on **Where they are now** and see other ways for it.
+
 Under the page's title, one line sums up what the maps can cover: the processors, graphics and drives that you own, and the room you rent in the cloud. For example:
 
 > **Owned:** 60 GHz (3 of 4 CPUs), 8.8 THz (3 of 4 GPUs), 6.0 TB (6 drives) **Rented:** 100 GB
@@ -240,10 +244,13 @@ Three maps are always there, whoever you are:
 - **Where they are now:** every listed file in the folder where it lies today, on all your drives.
   Each drive is drawn as large as it is, with its free space, so a box always shows its share of the whole drive. What is in use but not listed is a block of its own, and so is the room lost because
   a file takes up whole blocks: on some drives a tiny file takes 1 MB or more. Volumes that share their free space, as on a Mac, are one drive. Look inside a drive to see only its files, or hide the free space with the switch.
-  The size of a cloud drive isn't known, so it is drawn as large as its files.
+  A cloud drive is as large as its plan, once you have said how large that is and how much of it is in use. Mail, photos and people who share the plan are in use, but not listed. Until then it is drawn as large as its files.
 - **Originals, backup, selection:** how it would look if every file of yours were in two places, so that a fire or a theft leaves one copy, and your best work once more in a small selection. Copies that exist are colored. What is only suggested is gray with a dashed line,
   even the whole second place if you have only one. A second drive in the same place counts as partly safe: it helps when a drive breaks, and no more. A copy in Google Drive counts as another place, but is shown as likely, because Google gives no fingerprint to prove it.
   organize-me can't see where a drive is, so it takes all your drives and computers to be in one place, and clouds in another. If you keep one at work or with family, choose **Elsewhere** beside the map, or tell Claude (`place "SPARE DISK" elsewhere`). A second folder on the same disk doesn't count: it would break together with the first.
+  No cloud is suggested for what stays closed: keys, passwords, messages, records about patients, pupils, clients or employees, what looks like other people's work, and folders that you closed. The same goes for papers about identity, immigration, tax, money and insurance, such as a scan of a passport, a visa, a pay stub or a tax return, yours or anybody's; Claude may still read these. They are known by clear words in names and folders, in several languages, and by what was read. These files get a place of their own, **Another place, not in a cloud**, such as a disk at work or with family.
+  A list of words always misses some. So a suggested copy in a cloud counts as looked over only when Claude has read the names of the folders it would come from, with a few file names each, the most telling first (`for-cloud`), and has asked you about the doubtful ones. Those names go to Claude. CVs, applications, contracts and budgets are asked about too, unless they are in a cloud already. The questions come in groups, such as "Health", and one answer for a group is enough. No answer counts as no, and a yes to a group doesn't free a passport or a tax paper in the same folder. Until then the map and the description of a chosen map say that private papers may be among the files.
+  You decide: click a folder to allow a cloud for it, or to keep another one out, or tell Claude (`allow FOLDER --cloud yes`, or `no`). That Claude may read a folder doesn't mean that a cloud is suggested for it. Files are judged by names, folders and what was read, so records and papers in a file that nobody has read can be missed, above all a scan without a telling name, or a picture in a photo library.
   Files that are generally downloadable get no backup and no place in the selection. The map only suggests: organize-me copies nothing. Below it, bars show the room on each drive and whether the suggested copies would fit; a drive without enough free space is not suggested.
 
 The selection holds what looks like the final product of a lot of work, or was published or praised. Names, folders, dates, versions and what was read give the signs, such as eight drafts over three years, or your own name as the author of a paper. A folder called "Portfolio" is one sign among several, and says little when hundreds of files lie in it. The selection stays small, at most 100 files that nobody asked for. Each file says why it was
@@ -266,12 +273,13 @@ python3 -m organize_me speed "/Volumes/OLD DRIVE" --is disk --work /path/to/work
 ```
 
 A drive also has a **file system**, or format, such as APFS, NTFS or exFAT. Click a drive on "Where they are now" to see what its format means: which computers can write to it, the largest file, and the room lost to large blocks. Where another format clearly helps, one more map appears, **Drives in a better format**:
-the drives as they could be, how much room that would win, which of your computers could still use them, and whether there is room elsewhere for their files in the meantime. Formatting erases a drive. organize-me only shows this and formats nothing.
+the drives as they could be, how much room that would win, which computers could still use them, also other kinds than yours, and whether there is room on another listed drive for their files in the meantime. Formatting erases a drive. Where a format that every kind of computer can use wins nearly as much, it comes first. organize-me only shows this and formats nothing.
 
 To see the first two maps with an invented person's three drives, run [drives.py](examples/invented/drives.py). For speeds and formats, [speeds.py](examples/invented/speeds.py) has five invented sets of computers.
 
 ### Choose one
 There is one way your files are today, and one way you want them to be. **Choose this map** on any map that you could want makes it the second one, also on an arrangement that you dragged together yourself. You can change your mind at any time.
+If you like your folders and want only some of them to be different inside, choose a way for each of those. Together they are one future: today's folders, with the changes you picked. What nothing sorts stays where it is.
 The page then says what would be different, what isn't decided and what isn't known, and saves a description of both states as one ZIP file:
 - `START HERE.md`: a short summary in plain words, with what is unknown or only suggested.
 - `changes.csv`: every file that would be somewhere else, or copied once more, with its place today and then.
@@ -281,7 +289,8 @@ The page then says what would be different, what isn't decided and what isn't kn
 For storage speed, the lists say which kind of storage a file would be on, in the folder it is in today, and only for files that wait on slower storage than they need. For drives in a better format, every file stays, and the summary says what each drive would gain and that formatting erases it.
 
 **organize-me ends there.** Getting from today to the map you chose is outside its scope: it writes no script, and it never moves, copies, deletes or formats anything. Give the description to whoever helps you with that, such as Claude, Gemini, ChatGPT or a person you trust.
-It is private, because it holds the names and folders of your files, and whoever gets it can read them. Files that look like keys or saved logins are counted in it, but not named.
+It is private, because it holds the names and folders of your files, and whoever gets it can read them. Files that look like keys, saved logins or passwords, saved emails among them, are counted in it, but not named.
+A photo library, an app, a software project, a saved website or a collection is one row, with everything in it. What is inside is not listed file by file, because it only works together.
 
 ## License
 [CC0](LICENSE.md): do what you like with it.

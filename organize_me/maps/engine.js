@@ -17,6 +17,30 @@ const Engine = (() => {
   const KEEP_WEIGHT = [1, 0.5, 0];
   /** From elsewhere, but chosen and kept by the person. */
   const COLLECTED = 3;
+  /**
+   * The same files, but those that belong together by name, such as a photo and its edits, all have one value in every facet: that of the file that leads, or else the first that any has.
+   * An arrangement made of this never parts them. Today's folders stay as they are. `data.beside` says how far before each file its leader is; beside.py.
+   */
+  function together(data) {
+    if (!data.beside?.some((x) => x)) return data;
+    if (data.joined) return data.joined;
+    const known = new Map();
+    const one = (id) => {
+      const f = data.facet[id];
+      if (id === "where" || !f) return f;
+      if (!known.has(id)) {
+        const code = f.code.slice();
+        for (let i = 0; i < data.n; i++) if (data.beside[i] && !code[i - data.beside[i]]) code[i - data.beside[i]] = code[i];
+        for (let i = 0; i < data.n; i++) if (data.beside[i]) code[i] = code[i - data.beside[i]];
+        known.set(id, { ...f, code });
+      }
+      return known.get(id);
+    };
+    const facet = {};
+    for (const id of Object.keys(data.facet)) Object.defineProperty(facet, id, { enumerable: true, get: () => one(id) });
+    return (data.joined = Object.create(data, { facet: { value: facet } }));
+  }
+
   /** Above this many cells, a hash map finds the groups instead of a table. */
   const TABLE_CELLS = 1 << 23;
 
@@ -570,6 +594,6 @@ const Engine = (() => {
     return out;
   }
 
-  return { NONE, NO_DAY, MEASURES, KEEP_WEIGHT, prepareFacet, atDepth, valuePath, findValue, rowsInside, copiesOnce, inMoreBoxes, contents, withCopies, sharedValue, sameValue, group, largestFiles, filesAsBoxes, fold, stepFor, score, foldersOf, squarify, layout };
+  return { NONE, NO_DAY, MEASURES, KEEP_WEIGHT, together, prepareFacet, atDepth, valuePath, findValue, rowsInside, copiesOnce, inMoreBoxes, contents, withCopies, sharedValue, sameValue, group, largestFiles, filesAsBoxes, fold, stepFor, score, foldersOf, squarify, layout };
 })();
 if (typeof module !== "undefined") module.exports = Engine;

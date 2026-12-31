@@ -170,6 +170,14 @@ class Pass(unittest.TestCase):
             self.assertEqual("home" in v, k in seen)
         self.assertFalse(seen & {i["id"] for i in self.look("--count", "60", "--worth", "0")[0]})
 
+    def test_pictures_of_one_folder(self):
+        items, _ = self.look("--count", "60", "--worth", "0", "--inside", "fridge")
+        self.assertEqual((len(items), {i["path"].partition("/")[0] for i in items}), (20, {"fridge"}))
+        self.tell(items[:12])
+        said = run("gates", "--inside", "fridge", "--work", self.work)[1]
+        self.assertIn("  12 were looked into", said)
+        self.assertIn("  8 know only", said)
+
     def test_the_gate_stops_it(self):
         total = 0
         while True:

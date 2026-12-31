@@ -5,7 +5,7 @@ A second drive in the same place is only half of that. A few files that a lot of
 """
 from array import array
 
-from . import chosen as choosing, cloud, disks
+from . import chosen as choosing, cloud, disks, offline
 from .facets.rules import Facet
 from .versions import Folders, _drive
 
@@ -13,7 +13,7 @@ ORIGINALS, BACKUP, CURATED = SECTIONS = "Originals", "Backup", "Curated selectio
 THERE, LIKELY, PLANNED, IN_CASE = range(4)     # in case: a copy that is missing only if the person says that a drive is not where it was said to be
 ALONE, NEAR, AWAY_LIKELY, AWAY = range(4)       # how safe an original is: no copy on another drive, one in the same place, one in another place by name and size, one there for sure
 HERE, ELSEWHERE = "here", "elsewhere"
-SECOND, WAITING, ADDED, BY_CLAUDE = "Another place", "Not there yet", "Added by you", "Picked by Claude"
+SECOND, OFFLINE, WAITING, ADDED, BY_CLAUDE = "Another place", "Another place, not in a cloud", "Not there yet", "Added by you", "Picked by Claude"
 THEIRS = 2
 
 
@@ -89,27 +89,31 @@ def _contents(labelled):
     yield from (rows for rows in of_set.values() if any(labelled.whose[i] != THEIRS for i in rows))
 
 
-def _rooms(on, drives):
-    """{drive: its volumes with known room}. A drive here is a disk that breaks as a whole, so it can have several volumes, each with free space of its own."""
+def _rooms(on, drives, clouds):
+    """{drive: its volumes with known room}. `clouds` is {folder: cloud drive}. A drive here is a disk that breaks as a whole, so it can have several volumes, each with free space of its own."""
     out = {}
     for one in drives:
-        name = next((on[r] for r in one["roots"] if r in on), None)
-        if name and "total" in one:
+        name = next((on.get(r) or clouds[r] for r in one["roots"] if r in on or r in clouds), None)
+        if name and "free" in one:
             out.setdefault(name, []).append(one)
     return out
 
 
-def _targets(everywhere, missing, listed, rooms, clouds, phones=(), apart=lambda a, b: True):
+def _left(rooms):
+    """{drive: (free bytes, size of a block)} of its volume with the most room."""
+    return {d: max((r["free"], r["block"]) for r in some) for d, some in rooms.items()}
+
+
+def _targets(everywhere, missing, listed, left, clouds, phones=(), apart=lambda a, b: True, second=SECOND):
     """
-    Where the missing copies of each drive would go: the disk in another place that already holds most backups, else a cloud drive that holds as much already, else a place that isn't there yet. Never a phone. `apart` tells whether two drives are in different places.
-    A disk whose free space is known has to have enough of it. `missing` has the sizes of the files, `everywhere` the drives, best first. Returns ({drive: target}, drives that were too full).
+    Where the missing copies of each drive would go: the disk in another place that already holds most backups, else a cloud drive that has the room, or holds as much already when its room is not known, else `second`, a place that isn't there yet. Never a phone. `apart` tells whether two drives are in different places.
+    A disk whose free space is known has to have enough of it: `left` has {drive: (free bytes, size of a block)}, and what is planned here is taken off. `missing` has the sizes of the files, `everywhere` the drives, best first. Returns ({drive: target}, drives that were too full).
     """
-    left = {d: max((r["free"], r["block"]) for r in some) for d, some in rooms.items()}
     target, full = {}, []
     for d in sorted(everywhere, key=lambda d: -sum(missing.get(d, ()))):
         sizes = missing.get(d, ())
         for o in everywhere:
-            if o == d or o in phones or not apart(d, o) or o in clouds and sum(sizes) > listed[o]:
+            if o == d or o in phones or not apart(d, o) or o in clouds and o not in left and sum(sizes) > listed[o]:
                 continue
             if o in left:
                 free, block = left[o]
@@ -121,8 +125,8 @@ def _targets(everywhere, missing, listed, rooms, clouds, phones=(), apart=lambda
             target[d] = o
             break
         else:
-            target[d] = SECOND
-    return target, sorted({o for o in full if SECOND in target.values()})
+            target[d] = second
+    return target, sorted({o for o in full if second in target.values()})
 
 
 def apply(labelled, clouds, computers, known, likely=(), picks=None, drives=(), homes=None, phones=()):
@@ -130,7 +134,7 @@ def apply(labelled, clouds, computers, known, likely=(), picks=None, drives=(), 
     Lays out the three sections in `labelled.keeping`. `clouds` and `computers` are as in versions.apply, `known` has what each folder's disk says of itself, `likely` the
     numbers of files that were found to be copies by name and size alone, and `picks` the files that the person put into the selection or took out: {file number: "in" or "out"}. `drives` is what space.drives says of the room on them, and `homes` what the person said of where
     each folder's drive is: {folder: "here" or "elsewhere"}. Without that, all drives are taken to be in one place, and each cloud in another. `phones` has the names of phones:
-    they hold originals and copies, but nothing is suggested to go there.
+    they hold originals and copies, but nothing is suggested to go there. No cloud is suggested for what offline.py keeps from it.
     """
     on, unsure = drives_of(labelled, clouds, computers, known)
     places = Places(labelled, clouds, computers, on)
@@ -191,26 +195,32 @@ def apply(labelled, clouds, computers, known, likely=(), picks=None, drives=(), 
             curated[drive(chosen)] = curated.get(drive(chosen), 0) + 1
     state_of = lambda i: LIKELY if labelled.ids[i] in likely else THERE  # noqa: E731
     everywhere = sorted({*held, *copies, *curated}, key=lambda d: (d in places.clouds, -copies.get(d, 0), -held.get(d, 0), d))
-    missing, room = {}, {}
+    private = offline.held(labelled) or bytes(len(labelled))
+    missing, closed, room = {}, {}, {}
     for first, _, _, sure in found:
         if sure < AWAY_LIKELY:
-            missing.setdefault(drive(first), array("d")).append(labelled.size[first])
+            (closed if private[first] else missing).setdefault(drive(first), array("d")).append(labelled.size[first])
     for i, size in enumerate(labelled.size):
         room[drive(i)] = room.get(drive(i), 0) + size
-    rooms = _rooms(on, drives)
-    target, full = _targets(everywhere, missing, room, rooms, places.clouds, phones, lambda a, b: place(a) != place(b))
+    rooms = _rooms(on, drives, clouds)
+    left = _left(rooms)
+    # What no cloud may get has fewer places to go, so it comes first.
+    without, tight = _targets(everywhere, closed, room, left, places.clouds, phones, lambda a, b: b not in places.clouds and place(a) != place(b), OFFLINE)
+    target, full = _targets(everywhere, missing, room, left, places.clouds, phones, lambda a, b: place(a) != place(b))
+    full = sorted({*tight, *full})
+    to_go = lambda i: (without if private[i] else target)[drive(i)]  # noqa: E731
     comes_from = {}
     for first, _, _, sure in found:
         if sure < AWAY_LIKELY or first in in_case:
-            comes_from.setdefault(target[drive(first)], set()).add(drive(first))
+            comes_from.setdefault(to_go(first), set()).add(drive(first))
     for first, others, _, sure in found:
         put(first, under(tree.child(sections[0], drive(first)), first), THERE, sure)
         for d, i in others.items():
             put(i, under(tree.child(sections[1], d), i), state_of(i))
         if sure < AWAY_LIKELY or first in in_case:
-            to = target[drive(first)]
+            to = to_go(first)
             node = tree.child(sections[1], to)
-            if to != SECOND:
+            if to not in (SECOND, OFFLINE):
                 node = tree.child(node, WAITING)
             put(first, under(tree.child(node, "From %s" % drive(first)) if len(comes_from[to]) > 1 else node, first), PLANNED if sure < AWAY_LIKELY else IN_CASE)
 
@@ -218,15 +228,18 @@ def apply(labelled, clouds, computers, known, likely=(), picks=None, drives=(), 
     home = max(curated, key=curated.get) if curated else next((d for d in sorted(held) + sorted(copies) if d in places.clouds), max((d for d in held if d not in phones), key=held.get, default=SECOND))
     at_home = tree.child(sections[2], home)
     added = tree.child(at_home, ADDED)
+    # Nor does the selection bring such a file into a cloud: it then lies beside the originals.
+    at_disk = at_home if home not in places.clouds else tree.child(sections[2], max((d for d in held if d not in phones and d not in places.clouds), key=held.get, default=OFFLINE))
+    added_disk = tree.child(at_disk, ADDED)
     for first, _, chosen, _ in found:
         if chosen is not None:
             put(chosen, tree.folder(tree.child(sections[2], drive(chosen)), where[chosen]), state_of(chosen))
             if first in whys:
                 whys[chosen] = whys[first]
         elif first in group:
-            put(first, added if group[first] == ADDED else tree.child(at_home, group[first]), PLANNED)
+            put(first, tree.child(at_disk if private[first] else at_home, group[first]), PLANNED)
     labelled.keeping = {"files": files, "spots": spots, "states": states, "safe": safe, "names": tree.facet.names, "parents": tree.facet.parents,
-                        "sections": sections, "added": added, "home": home, "drives": sorted(held.keys() | copies.keys() | curated.keys()), "clouds": sorted(places.clouds), "on": on, "homes": at, "second": SECOND, "waiting": WAITING,
-                        "spare": spare, "full": full, "rooms": [{"name": d, **{k: sum(r[k] for r in some) for k in ("total", "free")}, "block": max(some, key=lambda r: r["free"])["block"], "day": min(r["day"] for r in some)} for d, some in rooms.items()], "unsure": [list(p) for p in unsure], "picks": [[i, a[0]] for i, a in said.items() if a[1] == "person"],
+                        "sections": sections, "added": added, "addedDisk": added_disk, "home": home, "drives": sorted(held.keys() | copies.keys() | curated.keys()), "clouds": sorted(places.clouds), "there": bytearray(places.drive[v] in places.clouds for v in where), "on": on, "homes": at, "second": SECOND, "offline": OFFLINE, "target": target, "without": without, "waiting": WAITING,
+                        "spare": spare, "full": full, "rooms": [{"name": d, **{k: sum(r[k] for r in some) for k in ("total", "free")}, "block": max(some, key=lambda r: r["free"])["block"], "day": min(r.get("day", "") for r in some), "cloud": any(r.get("cloud") for r in some)} for d, some in rooms.items()], "unsure": [list(p) for p in unsure], "picks": [[i, a[0]] for i, a in said.items() if a[1] == "person"],
                         "whys": whys, "ranked": [(points, i, group) for points, i, _, _ in ranked]}
     return labelled

@@ -258,6 +258,18 @@ class People(unittest.TestCase):
                 if tiers[t]:
                     self.assertLessEqual(self.bytes_by(name, "pace").get(t, 0), sum(d["total"] for d in tiers[t]), (name, t))
 
+    def test_only_listed_drives_are_known(self):
+        self.assertEqual([self.got[n].speed["away"] for n in ("laptop", "studio", "both")], [[], [], []])
+        self.assertIn("not counted", reform._room_for({"need": 9 * GB, "on": [], "short": 4 * GB}))
+        self.assertIn("no other drive", reform._room_for({"need": 9 * GB, "on": [], "short": 9 * GB}))
+        work = speeds.build("studio", self.home / "outside")
+        db = inventory.connect(work, write=True)
+        db.execute("DELETE FROM files WHERE dir_id IN (SELECT id FROM dirs WHERE root_id = 1)")
+        db.execute("DELETE FROM roots WHERE id = 1")
+        db.commit()
+        self.assertEqual(speed._not_listed(db), [speeds.MAC], "only drives on its cables are listed")
+        db.close()
+
     def test_backups_need_no_fast_storage(self):
         labelled = self.got["studio"]
         where, pace = labelled.facet("where"), labelled.facet("pace")
@@ -269,10 +281,17 @@ class People(unittest.TestCase):
                 self.assertEqual(pace.names[labelled.codes["pace"][i]], speed.COPIES)
 
     def test_drives_that_would_gain(self):
-        self.assertEqual({n: [o["to"] for o in b["options"]] for n, b in self.better("studio").items()}, {"BIG DISK": ["Mac OS Extended (HFS+)"], "FAST BOX": ["APFS"]})
+        self.assertEqual({n: [o["to"] for o in b["options"]] for n, b in self.better("studio").items()}, {"BIG DISK": ["exFAT", "Mac OS Extended (HFS+)"], "FAST BOX": ["APFS"]},
+                         "nearly all of the room can be won without locking other computers out")
         big = self.better("studio")["BIG DISK"]
-        self.assertAlmostEqual(big["options"][0]["room"] / GB, 102, delta=5)
+        self.assertAlmostEqual(big["options"][1]["room"] / GB, 102, delta=5)
         self.assertIn("would fit on shelf", big["room"])
+        self.assertGreater(big["options"][0]["room"], 0.9 * big["options"][1]["room"])
+        self.assertIn("Every Mac, Windows and Linux", big["options"][0]["computers"])
+        for o in (big["options"][1], self.better("studio")["FAST BOX"]["options"][0]):
+            self.assertIn("Windows", o["computers"], "though only a Mac is on the maps")
+            self.assertIn("extra software", o["computers"])
+            self.assertIn("Today every kind", o["computers"])
         self.assertEqual([b["options"][0]["to"] for b in self.better("tower").values()], ["exFAT"])
         both = self.better("both")["SHARED"]["options"][0]
         self.assertEqual((both["to"], both["then"]), ("exFAT", "exFAT, in blocks of 128 KB"), "a Mac and a PC share it, so it stays readable for both")
@@ -312,7 +331,7 @@ class WholeDrives(unittest.TestCase):
         self.assertEqual(sorted(t[0] for t in media.tiers(db).values()), [media.FAST, media.SLOW, media.SLOW], "the drives of this computer were asked, and the list said that one is on the network")
         labelled = labels.label_inventory(home / "work", Facets(NO_FACETS))
         better = {d["name"]: [o["to"] for o in d["better"]["options"]] for d in labelled.drives if "better" in d}
-        self.assertEqual(list(better.values()), [["Mac OS Extended (HFS+)"]], "only BIG, and not the drive that the Mac starts from: %s" % better)
+        self.assertEqual(list(better.values()), [["exFAT", "Mac OS Extended (HFS+)"]], "only BIG, and not the drive that the Mac starts from: %s" % better)
 
 
 class Page(unittest.TestCase):

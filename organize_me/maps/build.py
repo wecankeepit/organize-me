@@ -16,6 +16,7 @@ from ..aside import Aside, VAGUE
 from ..facets.labels import NO_DAY, WHOSE_NAMES
 from ..facets.words import KIND_NAMES
 from ..reader import count_known
+from . import depths
 from .suggest import dates, suggest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -73,7 +74,7 @@ def gallery(labelled):
     same for everyone, then the ways that Claude named or, when there are none, the best that the program found, then more about copies.
     """
     there = {f.id for f in labelled.facets}
-    ways = [{**{k: v for k, v in m.items() if k != "only"}, **({"in": [{"f": m["only"], "d": 1, "not": [0]}]} if m.get("only") else {})} for m in labelled.maps if all(id in there for id, _ in m["path"])]
+    ways = [{**{k: v for k, v in m.items() if k != "only"}, **({"in": [{"f": m["only"], "d": 1, "not": [0]}]} if m.get("only") else {})} for m in labelled.maps if not m.get("inside") and all(id in there for id, _ in m["path"])]
     ways = ways or [{"name": "", "motto": "", "says": "", "path": s["path"], "size": _fair(labelled, s["path"])} for s in suggest(labelled, 6)]
     everyone = [{"name": "Where they are now", "motto": "Nothing has moved. This is today, seen from above.", "says": "Every file in the folder it is in today, on every drive. The large boxes are what takes up the room.",
                  "path": [("where", 2)], "size": "size", "now": True}]
@@ -153,6 +154,16 @@ def counted(labelled, given):
             "%s have a suggested name." % format(named, ",")]
 
 
+def _depths(labelled):
+    """What the page says about folders at any depth: those whose inside could be arranged differently, and how far each has come."""
+    got = depths.find(labelled)
+    read = depths.next_to_read(labelled, got)
+    for x in got["found"]:
+        x["path"] = [{"f": f, "d": d} for f, d in x["path"]]
+    where = labelled.facet("where")
+    return {**got, "subjects": [id for id in labelled.own if id not in depths.NOT_SUBJECTS], "next": [{"folder": "/".join(where.path(x["v"])), "v": x["v"], "only": x["only"]} for x in read]}
+
+
 def build(labelled, title="Your files, many ways", note="", invented=False):
     """The whole page as text. `note` is a line under the title. `invented` puts a banner on top, so that nobody takes an example for their own files."""
     blocks, facets = [], []
@@ -167,19 +178,23 @@ def build(labelled, title="Your files, many ways", note="", invented=False):
     for id, column in (("size", labelled.size), ("day", labelled.day), ("whose", labelled.whose), ("bundled", labelled.bundled), ("copies", copies), ("sets", labelled.sets), ("rank", labelled.rank), ("part", aside.part), ("shut", aside.shut)):
         blocks.append(_block(id, column))
     blocks.append(_block("names", "\n".join(labelled.names).encode("utf-8", "replace")))
+    blocks.append(_block("beside", labelled.beside or array("i", bytes(4 * len(labelled)))))
     if labelled.why:
         blocks.append(_block("why", labelled.why))
-    # For the description of a chosen map: 1 for what no list may name, such as keys and saved logins, and 2 for a file that is only in the cloud. Mail is the person's own.
+    # For the description of a chosen map: 1 for what no list may name, such as keys and saved logins, 4 more if that is an email, and 2 for a file that is only in the cloud.
+    # Mail is the person's own: only an email that is closed for another reason than being mail, such as passwords in its name, is left out.
     email = {c for c, name in enumerate(labelled.facet("kind").names) if name == KIND_NAMES["email"]}
     email |= {c for c, up in enumerate(labelled.facet("kind").parents) if up in email}
-    blocks.append(_block("care", array("B", (1 if labelled.secret[i] and kind not in email else 2 if i in labelled.online else 0 for i, kind in enumerate(labelled.codes["kind"])))))
+    blocks.append(_block("care", array("B", ((5 if kind in email else 1) if labelled.secret[i] and not (kind in email and i in labelled.mail) else 2 if i in labelled.online else 0 for i, kind in enumerate(labelled.codes["kind"])))))
+    # Why a file is suggested for no cloud, or 0: offline.py. The person's own words about folders are apart, because the page can change them.
+    blocks.append(_block("private", array("B", labelled.private or bytes(len(labelled)))))
     keeping = None
     if labelled.keeping:
         k = labelled.keeping
         spots, kind = _smallest(k["spots"], len(k["names"]))
         for id, column in (("kept-files", k["files"]), ("kept-spots", spots), ("kept-states", k["states"]), ("kept-tree", json.dumps({"names": k["names"], "parents": k["parents"]}, ensure_ascii=False, separators=(",", ":")).encode())):
             blocks.append(_block(id, column))
-        keeping = {"array": kind} | {x: k[x] for x in ("sections", "added", "home", "drives", "clouds", "on", "homes", "second", "waiting", "spare", "full", "rooms", "unsure", "picks")} | {"whys": list(k["whys"].items())}
+        keeping = {"array": kind} | {x: k[x] for x in ("sections", "added", "addedDisk", "home", "drives", "clouds", "on", "homes", "second", "offline", "target", "without", "waiting", "spare", "full", "rooms", "unsure", "picks")} | {"whys": list(k["whys"].items()), "words": [list(w) for w in labelled.cloud_words], "seen": labelled.cloud_seen}
     systems, known = [], []
     if labelled.facts:
         # What the page says about one file, and its name in each system. One line for each file, empty where nothing is known.
@@ -213,6 +228,7 @@ def build(labelled, title="Your files, many ways", note="", invented=False):
         "copies": repeats.SAYS,
         "downloadable": WHOSE_NAMES[2],
         "coverage": labelled.coverage,
+        "depths": _depths(labelled),
         "owned": labelled.owned,
         "maps": [{**m, "path": [{"f": s[0], "d": s[1]} | ({"over": s[2]} if len(s) > 2 else {}) for s in m["path"]]} for m in gallery(labelled)],
     }
@@ -228,6 +244,7 @@ def build(labelled, title="Your files, many ways", note="", invented=False):
         "{{works}}": _read("works.js"),
         "{{telling}}": _read("telling.js"),
         "{{keeping}}": _read("keeping.js"),
+        "{{depths}}": _read("depths.js"),
         "{{handover}}": _read("handover.js"),
         "{{page}}": _read("page.js"),
     }

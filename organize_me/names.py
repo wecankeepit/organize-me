@@ -7,6 +7,7 @@ import re
 import unicodedata
 import urllib.parse
 
+from .beside import called
 from .facets.facts import date_text
 from .facets.words import CAMEL as _CAMEL, KIND_NAMES, plain, words
 from .naming import extension
@@ -135,6 +136,11 @@ def suggest(labelled):
             group[code] = path[0] if path else KIND_NAMES["other"]
         skip = labelled.whose[i] == 2 or labelled.bundled[i] or labelled.secret[i] and group[code] != "Email" or labelled.rank[i] or not labelled.facts
         found.append(None if skip else parts(name, group[code], labelled.facts[i], date_text(labelled, i)))
+    beside, held = labelled.beside or [0] * len(found), {}
+    for i, back in enumerate(beside):
+        if back:                                    # it is called like the file that it belongs to
+            found[i] = None
+            held.setdefault(i - back, []).append(i)
     order = sorted((i for i, f in enumerate(found) if f), key=lambda i: (labelled.day[i], labelled.names[i], i))
     first = {s: i for i, s in enumerate(labelled.sets) if s and not labelled.rank[i]}
     out = {}
@@ -145,17 +151,21 @@ def suggest(labelled):
             ext = extension(name) and name[-len(extension(name)):]
             stem = put_together(system, found[i])
             new = ended(stem, ext)
-            if new.casefold() in used and system == "short" and found[i][0]:
+            taken = lambda new: any(x.casefold() in used for x in (new, *(called(name, new, labelled.names[j]) for j in held.get(i, ()))))  # noqa: B023, E731
+            if taken(new) and system == "short" and found[i][0]:
                 stem = "%s, %s" % (stem, found[i][0])
                 new = ended(stem, ext)
             key = new.casefold()
-            while new.casefold() in used:
+            while taken(new):
                 counts[key] = counts.get(key, 1) + 1
                 new = ended(stem, ext, " (%d)" % counts[key])
-            used.add(new.casefold())
+            used.update(x.casefold() for x in (new, *(called(name, new, labelled.names[j]) for j in held.get(i, ()))))
             given[i] = new
         for i, s in enumerate(labelled.sets):      # copies of one file bear its name
             if s and labelled.rank[i] and not labelled.bundled[i]:
                 given[i] = given[first[s]]
+        for lead, some in held.items():
+            for i in some:
+                given[i] = given[lead] and called(labelled.names[lead], given[lead], labelled.names[i])
         out[system] = given
     return out

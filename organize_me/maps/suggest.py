@@ -74,12 +74,26 @@ def _evenness(groups, files):
 LONGEST = {"name": 34, "motto": 60, "says": 170}
 
 
+def _words(m):
+    better = []
+    for part, most in LONGEST.items():
+        if not m[part].strip():
+            better.append(f"it has no {part}" if part != "says" else "it has no description (says)")
+        elif len(m[part]) > most:
+            better.append(f"its {'description' if part == 'says' else part} has {len(m[part])} characters; {most} are enough")
+    return better
+
+
 def advice(labelled):
     """[(line on how a map of the facets file divides the files, [what to improve])], for each map that was named there."""
     there, out = {f.id for f in labelled.facets}, []
     for m in labelled.maps:
         path, better = [s for s in m["path"] if s[0] in there], []
         if not path:
+            continue
+        better += _words(m)
+        if m.get("inside"):         # a map for one folder only: depths.py has its figures
+            out.append((f"{m['name']}: only inside {m['inside']}", better))
             continue
         cube = _cube(labelled, path)
         if m.get("only"):
@@ -95,11 +109,6 @@ def advice(labelled):
         for key, n in cube.items():
             first[bool(key[0])] += n
         name = f.name
-        for part, most in LONGEST.items():
-            if not m[part].strip():
-                better.append(f"it has no {part}" if part != "says" else "it has no description (says)")
-            elif len(m[part]) > most:
-                better.append(f"its {'description' if part == 'says' else part} has {len(m[part])} characters; {most} are enough")
         if files and first[False] > 0.5 * files:
             better.append(f"{first[False] / files:.0%} of its files have no {name.lower()}, so one gray box fills it. Add \"only\": \"{path[0][0]}\" to leave them out, or more rules")
         elif figures["largest"] > 0.7:

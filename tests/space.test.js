@@ -52,3 +52,17 @@ test("files beyond the largest ones keep their room", () => {
   assert.deepEqual([stick.files, stick.bytes, stick.value], [200, 200, 300]);
   assert.deepEqual(stick.kids.filter((k) => k.part).map((k) => [k.part, k.value]), [["free", 100], ["rest", 50]]);
 });
+
+test("a cloud drive is as large as its plan, also when the free part isn't known", () => {
+  const cloud = (more) => Space.wrap(data, E.group(data, [{ f: "where", d: 2 }], "size", [1, 1, 1, 1, 1, 1]), [1, 1, 1, 1, 1, 1], [...drives.slice(0, 2), { ...drives[2], cloud: true, total: 70, own: 7, lost: 0, block: 1, ...more }], sizes).kids.find((g) => g.drive.name === "Cloud");
+  const partsOf = (g) => [g.value, g.kids.filter((k) => k.part).map((k) => [k.part, k.value])];
+  assert.deepEqual(partsOf(cloud({ free: 40, other: 23 })), [70, [["free", 40], ["other", 23]]]);
+  assert.deepEqual(partsOf(cloud({ unclear: 63, other: 0 })), [70, [["unclear", 63]]]);
+});
+
+test("the free space of all drives is the sum of what each one shows", () => {
+  const TB = 1e12;
+  const some = [{ total: 4 * TB, free: 3 * TB }, { cloud: true, total: 3 * 1024 ** 4, free: 512 * 1024 ** 3 }, { cloud: true, total: 1024 ** 4, unclear: 1024 ** 4 }, { name: "size not known" }];
+  assert.deepEqual(Space.together(some), { free: 3 * TB + 512e9, total: 7 * TB });
+  assert.deepEqual(Space.together([]), { free: 0, total: 0 });
+});

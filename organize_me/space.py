@@ -165,3 +165,28 @@ def drives(db, found):
                        day=datetime.datetime.fromtimestamp(last["measured"]).strftime("%Y-%m-%d"))
         out.append(one)
     return out
+
+
+def own(db, roots):
+    """The bytes of the listed files that count towards a cloud drive's plan. What others shared, and what a team keeps, counts with them."""
+    out = "".join(" AND d.path != '%s' AND d.path NOT LIKE '%s/%%'" % (name, name) for name in (cloud.OTHERS, cloud.SHARED_DRIVES))
+    return db.execute("SELECT COALESCE(SUM(f.size), 0) FROM files f JOIN dirs d ON d.id = f.dir_id WHERE d.root_id IN (%s)%s" % (",".join(str(int(r)) for r in roots), out)).fetchone()[0]
+
+
+def add_plans(db, drives):
+    """
+    Gives a cloud drive the room that the person said it has (`power.plan`): `total`, `other`, `free`, `lost`, `block` and `day` as above, `cloud`, and `own`, the bytes of the listed files that count.
+    When only the size was said, there is no `free` but `unclear`, the bytes that are in use or free.
+    """
+    if not db.execute("SELECT 1 FROM sqlite_master WHERE name = 'plans'").fetchone():
+        return
+    plans = {r["root_id"]: dict(r) for r in db.execute("SELECT * FROM plans")}
+    for d in drives:
+        said = next((plans[i] for i in d["ids"] if i in plans), None)
+        if not said or "total" in d:
+            continue
+        mine, used = own(db, d["ids"]), said.get("used")
+        d.update(cloud=True, total=said["bytes"], own=mine, block=1, lost=0, other=max(0, (used or 0) - mine))
+        if said.get("said"):
+            d["day"] = datetime.datetime.fromtimestamp(said["said"]).strftime("%Y-%m-%d")
+        d["unclear" if used is None else "free"] = max(0, said["bytes"] - max(mine, used or 0))

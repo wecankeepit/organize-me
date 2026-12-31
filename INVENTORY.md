@@ -41,8 +41,11 @@ saved postcards. The choice exists only here, so the maps show each such folder 
 `disks` holds the disk that each root lies on, as its computer names it, so that two folders on one disk don't count as each other's backup (`disks.py`). It is empty where the computer couldn't tell.
 `room` holds the size, free space and block size of the drive under each root, what its listed files add up to and what they take up in whole blocks, with the time of the measurement. Roots with the same `pool` share one free space (`space.py`).
 `media` holds what kind of drive each root lies on (`solid`, `spins` or empty), how it is connected, and who said so: the system, a measurement or the person, whose word wins (`media.py`). Empty means that nobody knows.
-`machines` holds the processors and graphics of the computer or phone that each root is on, as its system names them, in JSON. `plans` holds how many bytes the person has room for in a cloud drive, as they said. `power.py` adds both up for the line at the top of the maps.
+`machines` holds the processors and graphics of the computer or phone that each root is on, as its system names them, in JSON. `plans` holds how many bytes the person has room for in a cloud drive, as they said, how many are in `used` in all, and when they `said` so. `power.py` adds both up for the line at the top of the maps.
 `homes` holds where the person said that a root's drive is, `here` or `elsewhere`. Without a row it is here, and a cloud drive elsewhere.
+`clouds` holds what the person said about copies of a folder in a cloud, `yes` or `no`, for all in it. Without a row, `offline.py` keeps closed files and possible records about other people from it.
+`cloud_looks` holds the folders whose names Claude looked over before a copy in a cloud was suggested: `go` for that folder alone, or `hold` with a `kind` and a reason for a doubtful one and all in it, `loose` for one where only the files directly in it are doubtful, and `free` for an ordinary one inside a doubtful one, until the person says yes (`cloudlook.py`).
+`cloud_kinds` holds the person's answers for whole kinds: `yes` for a folder that they were asked about, or `no` for all of the kind, with root 0 and no folder.
 `picks` holds what the person or Claude put into the curated selection or took out, by root, folder and name (`chosen.py`). The person's answer wins.
 
 `roots` and `dirs` hold the folders, also the ones that could not be read (`state` is `failed` or `skipped`, `why` says why; `again` or `gone` only while `refresh` works).

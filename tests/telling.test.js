@@ -25,6 +25,9 @@ test("a path that nobody named gets a title, a motto and a sentence", () => {
   const tell = (...path) => Telling.tell(path, (id) => data.facet[id]);
   assert.deepEqual(tell({ f: "when", d: 1 }, { f: "kind", d: 1 }), { name: "Year by year, then by kind of file", motto: "Your files as a diary.", says: "One folder for each year. Inside it, one for each kind of file." });
   assert.equal(tell({ f: "when", d: 2 }).name, "Month by month");
+  const year = Telling.tell([{ f: "when", d: 1 }, { f: "kind", d: 1 }], (id) => data.facet[id], true);
+  assert.equal(year.name, "Month by month, then by kind of file", "all files are of one year, so the first step makes months");
+  assert.match(year.says, /^One folder for each month/);
   const own = tell({ f: "who", d: 1 }, { f: "when", d: 2 }, { f: "kind", d: 1 });
   assert.equal(own.name, "Wer, then by month and kind of file");
   assert.equal(own.motto, "Wem gehört es?");

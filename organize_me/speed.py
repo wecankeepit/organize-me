@@ -174,11 +174,19 @@ def apply(labelled, db, clouds, computers, found):
         group = top.get(folder) or making.get(folder) or bundle
         unit[i], changed[i] = ("group", group) if group else ("file", i), last.get(group, 0) if group else when or 0
 
+    def together():
+        """A photo's film, edits and raw file need what the photo needs, or a faster drive would get only one of them."""
+        for i, back in enumerate(labelled.beside or ()):
+            if back and tier[i] and tier[i - back]:
+                tier[i], reason[i], unit[i] = tier[i - back], reason[i - back], unit[i - back]
+
+    together()
     computer = {id: computers.get(name, "") for name, id in root_of.items()}
     _copies(labelled, tier, reason, lies, {i: computer[root[i]] for i in range(n) if labelled.sets[i]}, backup)
+    together()
     _fit_in(labelled, tier, reason, unit, changed, root, computer, known)
     _facets(labelled, tier, reason, lies, root, drive_of, own_kind, known)
-    labelled.speed = {"now": NOW, "tiers": _tiers(labelled, known), "fits": FITS, "reasons": {k: v for some in REASONS.values() for k, v in some.items()}, "formats": {name: formats.says(name) for name in labelled.facet(FORMAT).names if name}}
+    labelled.speed = {"now": NOW, "tiers": _tiers(labelled, known), "away": _not_listed(db), "fits": FITS, "reasons": {k: v for some in REASONS.values() for k, v in some.items()}, "formats": {name: formats.says(name) for name in labelled.facet(FORMAT).names if name}}
 
 
 def _copies(labelled, tier, reason, lies, computer, backup):
@@ -251,6 +259,14 @@ def _facets(labelled, tier, reason, lies, root, drive_of, own_kind, known):
     before = next(k for k, f in enumerate(labelled.facets) if f.id == "whose")
     labelled.facets[before:before] = [pace, speed, fit, form]
     labelled.codes.update(columns)
+
+
+def _not_listed(db):
+    """Computers of which the drive that they start from isn't on the maps, so that nobody is told that they have no such storage. Other drives can be missing too, and nothing here knows of them."""
+    listed = {}
+    for computer, path in db.execute("SELECT r.computer, COALESCE(j.path, r.path) FROM roots r LEFT JOIN joined j ON j.root_id = r.id WHERE COALESCE(j.source, '') NOT LIKE 'cloud:%' AND COALESCE(j.source, '') NOT LIKE 'phone:%'"):
+        listed[computer] = listed.get(computer, False) or bool(media.OWN.match(path))
+    return sorted(c for c, own in listed.items() if c and not own)
 
 
 def _tiers(labelled, known):

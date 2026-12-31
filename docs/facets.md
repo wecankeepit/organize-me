@@ -19,9 +19,10 @@ holds names, folders, sizes and dates, so say to the person that those go to Cla
    rounds are usually enough. A file that no name explains stays "not sorted": a gap is better than a guess.
 5. **Name the maps.** Choose four to seven paths that show different sides of the same files, begin them with different facets, and add them under `maps`. [principles.md](principles.md) has a few ideas from Marie Kondo, researchers and archivists, with what each is worth: use one or two where they fit. Each needs a title, a motto and
    a description that somebody who never saw such a map understands at once: "Words for a map" says how. Run `check` again: "The maps you named" in `fit.md` says which can be improved. Then `python3 -m organize_me maps --work WORK` writes `WORK/maps.html`.
-6. **Look at it, then show it.** Open the page yourself before the person does. It is one file that needs no server. [steps.md](steps.md) says what to ask then.
+6. **Look deep, not only at the top.** Somebody's main folders can be in good order while a folder five levels down is not. The end of `fit.md` names such folders at any depth, why, and what is known of them. "Inside one folder" below says what to do with them.
+7. **Look at it, then show it.** Open the page yourself before the person does. It is one file that needs no server. [steps.md](steps.md) says what to ask then.
 
-Two million files take under a minute for each step. When the inventory changes, run step 3 and `maps` again. The same
+With two million files, `check` and `maps` take several minutes each. When the inventory changes, run step 3 and `maps` again. The same
 `facets.json` keeps working, and new folders show up among those left out.
 
 When contents have been read, `project`, `person`, `place`, `event` and `type` are facets too, and a map's `path` may name them. If `facets.json` has a facet with one of these ids, the values
@@ -57,6 +58,32 @@ The page shows each map with its title, motto and description, and draws a pictu
 - `only` leaves out the files that a facet of the path can't sort. Use it for a map about something that only some files have, such as trips or clients. Without it one gray box can fill the map.
 
 A map without these words still works: the page makes some from its path. Yours are better.
+
+### Inside one folder
+A map can be for one folder, at any depth, while everything around it stays as it is:
+
+```json
+{"name": "One shelf per voice", "motto": "Everything that one person told us.", "says": "A folder for each person who was interviewed, with drafts and final transcripts apart.",
+ "path": ["teller", "role"], "inside": "Society laptop/Society/Archive/Oral history/Interviews/Transcripts", "loose": true}
+```
+
+`inside` is the folder as `fit.md` writes it, from the name of the listed folder on. `loose` means only the files that lie directly in it, not its folders. The page shows these maps in a part of their own, **Deep inside your folders**.
+
+The program (`depths.py`) looks at every folder by itself and names one only for a sign that anybody can check: 100 loose files or more, several subjects among them, drafts beside finished versions, the same files twice, or a folder for each single file.
+It suggests an arrangement when one divides the files well, so you don't have to write any. Write your own words for the few that matter most, and correct the path where you know better. Folders without a sign are well kept as far as anybody can tell: say so, and imagine nothing there.
+An arrangement also has to divide the files clearly better than today's folders do, and in doubt the folder is left alone. So a folder with the photos of one event or day stays as it is while it has fewer than 300, a few photos are not parted by person, nor any where many show several people, and no folder is parted by kind of file.
+Among papers and other work a subject comes before a date, whether names or readings tell it, and also when it sorts only four in ten files: the others stay where they are. Where nothing but dates can be told, the page says "for now", and what a first look into the files would take.
+Files that gather at the top of a drive have little in common, so years are not suggested for them. A website or wiki that lies on a drive as files (a start page, its pages and what they show) stays in one piece on every map, as a software project does.
+Values with levels work here too: where nearly all files of a folder are about `Garden`, it is divided by `Garden/Pond` and `Garden/Shed`.
+Sets that somebody chose by hand are left alone: wallpapers, albums, portfolios, and photos of many days and many cameras side by side.
+Files that belong together by name always stay together, on every map but today's folders and in what is saved of the chosen one, and bear one name: a photo and its edits, a Live Photo and its film, a raw picture and its JPEG, a film and its subtitles (`beside.py`). Keep to all of this in the maps you write for a folder.
+
+**These maps grow from the bottom up.** Each says what it rests on: contents, names, or only dates and kinds. None has to be complete, and they needn't all be at the same stage:
+
+1. After the first pass, over names and dates, `fit.md` lists words that several names have in folders without a subject. Where they are about something, add them to a facet and run `check` again: that costs nothing. It also lists the folders with a sign, those among them for which no arrangement is known yet, and those where reading would tell most.
+2. Ask `gates --inside FOLDER` what a pass through one of them would take. When it says that no item may be opened, leave it. Otherwise `next --inside FOLDER`, or `pictures --inside FOLDER` for photos, and `learn`.
+3. `check` and `maps` again. The folder has an arrangement by what is in the files, if they are about several things. If a project or an event turns out to lie in several folders, the folder around them is named too, so what was learned deep down changes what is imagined further up.
+4. Look at the facets again: content may have shown a subject that belongs on the maps of everything.
 
 ### Ideas for different people
 | Whose files | Facets that often fit | Maps they may like |
@@ -110,7 +137,7 @@ or with other people are not looked for. So a map's `says` must not claim that n
 The page counts copies once unless the person unticks that: it shows the copy that is most theirs,
 outside backup folders, with the earliest date. Maps of today's folders and of the number of copies always show every copy. The person can build any other map there.
 
-The page has three parts. **What everyone asks** holds the maps that are the same for every person, so don't write them: "Where they are now", "Originals, backup, selection", "Fast, middle and slow storage", and "Drives in a better format" when a drive would clearly gain. **Ways to arrange your files** are yours. **More about copies**
+The page has four parts. **What everyone asks** holds the maps that are the same for every person, so don't write them: "Where they are now", "Originals, backup, selection", "Fast, middle and slow storage", and "Drives in a better format" when a drive would clearly gain. **Ways to arrange your files** are yours. **Deep inside your folders** has single folders that could be arranged differently, see "Inside one folder". **More about copies**
 has what the program found about copies by itself. The map of originals, backup and selection shows only files that aren't generally downloadable: the originals, a copy of each in another place (a second drive in the same place is marked as partly safe),
 and a small selection. Copies that don't exist are gray and dashed. On every map the generally downloadable files are one block that never takes more than a fifth of the room, and one switch hides it everywhere. In "Where they are now" they stay in their folders, in gray.
 
@@ -125,11 +152,12 @@ python3 -m organize_me maps --work private/invented --invented
 `examples/invented/facets.json` was written from the survey. Its people are right for 99% of the files it sorts and its places
 for 95%, against the true answers. It sorts 76% of the files that are about someone: the rest are numbered photos in folders that say nothing.
 
-Four more invented people keep organize-me from fitting only one kind of life: a student with one laptop, a family and its phones, a joiner's workshop, and a retired couple in Germany. `python3 examples/invented/people.py student private/student`
+Five more invented people keep organize-me from fitting only one kind of life: a student with one laptop, a family and its phones, a joiner's workshop, a retired couple in Germany, and a local history society whose top folders are fine and whose trouble lies four to six levels down. `python3 examples/invented/people.py student private/student`
 makes one of them, with facets, and `maps --work private/student --invented` its page. When you change a rule, a default or a word on the page, look at all of them.
+`python3 examples/invented/people.py society private/society-read read` adds what a reader would have found in a folder of scans, so that the two pages show what a pass over contents changes.
 
 ## How it is built
 
 `organize_me/facets/` has the survey, the rules and the labels. `organize_me/maps/engine.js` groups files and lays out boxes,
-`page.js` is the page, `telling.js` writes words for a path that has none and draws the small pictures, `handover.js` describes the map that the person chose, beside today's state, as one ZIP file, `keeping.js` draws the map of originals, backup and selection, whose content comes from `keeping.py`, `disks.py` and `chosen.py`, `speed.js` colors and explains the maps of storage speed and formats, which come from `media.py`, `speed.py`, `formats.py` and `reform.py`, and `build.py` puts them and the labels into one file. `python3 -m unittest discover -s tests` runs all
-tests; the ones for `engine.js` need Node, which nobody needs to use the map.
+`page.js` is the page, `telling.js` writes words for a path that has none and draws the small pictures, `handover.js` describes the map that the person chose, beside today's state, as one ZIP file, `keeping.js` draws the map of originals, backup and selection, whose content comes from `keeping.py`, `disks.py` and `chosen.py`, `speed.js` colors and explains the maps of storage speed and formats, which come from `media.py`, `speed.py`, `formats.py` and `reform.py`, `depths.py` finds the folders whose inside could be different and `depths.js` works out ways for any folder that is opened, and `build.py` puts them and the labels into one file. `python3 -m unittest discover -s tests` runs all
+tests; the ones for the page need Node, which nobody needs to use the map. `tests/open_page.js` opens a finished page without a browser: `tests/test_choosing.py` chooses every map with it, saves the description and reads it back. It says nothing about looks, so look at the page yourself too.

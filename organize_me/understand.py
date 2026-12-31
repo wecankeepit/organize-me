@@ -47,7 +47,8 @@ def wrong_share(read, other):
 class Pile:
     """A run of files that only dates divide. Do neighbors in it agree more often than not? If not, dates mean nothing here."""
 
-    def __init__(self):
+    def __init__(self, top):
+        self.top = top         # the group that holds the whole run
         self.places, self.said, self.pairs, self.same = [], {}, Counter(), Counter()
 
     def add(self, place, fields):
@@ -333,7 +334,11 @@ class Understanding:
         if fields is not None:
             g.readings.append(item)
             if g.pile:
+                before = g.pile.heap()
                 g.pile.add(self.place[item], fields)
+                if g.pile.heap() != before:         # that changes what a reading is worth in every part of the pile, and not only here
+                    for part in self.leaves(g.pile.top):
+                        self._queue(part)
         self._settle(g)
 
     def _settle(self, g):
@@ -357,7 +362,7 @@ class Understanding:
         lines, by_date = self._lines(g)
         pile = g.pile
         if by_date and not pile:
-            pile = Pile()
+            pile = Pile(g)
             for item in g.readings:
                 pile.add(self.place[item], self.told[item])
         lines = [g.start, *lines, g.end]
@@ -448,9 +453,9 @@ class Understanding:
             self.reach[key] = self.evidence.reaches(*key)
         return self.reach[key]
 
-    def leaves(self):
-        """The groups that were not split."""
-        todo = [self.top]
+    def leaves(self, top=None):
+        """The groups that were not split, all of them or those in `top`."""
+        todo = [top or self.top]
         while todo:
             g = todo.pop()
             if g.parts:
@@ -487,3 +492,42 @@ class Understanding:
             heap = g.pile and g.pile.heap()
             total += g.weight * left * (wrong_share(0, 0) if heap else min(1, wrong_share(len(g.readings), self._other(g))))
         return total / (self.top.weight or 1)
+
+
+class Within:
+    """
+    An Understanding whose next readings all come from some of its files, those of one folder. What is told goes to both, so nothing is lost for the rest.
+    The choice looks at these files alone: that files around them agree is no reason to leave them unread.
+    """
+
+    def __init__(self, whole, members):
+        self.whole, self._members = whole, sorted(members)
+        self._at = {n: k for k, n in enumerate(self._members)}
+        self._part = Understanding([whole.given[n] for n in self._members])
+        for k, n in enumerate(self._members):
+            if n in whole.told or n in whole.failed:
+                self._part.tell(k, whole.told.get(n))
+            elif n in whole.asked:
+                self._part.reserve([k])
+
+    def __getattr__(self, name):
+        return getattr(self.whole, name)
+
+    def next(self, most, least_gain=0.0):
+        return [self._members[k] for k in self._part.next(most, least_gain)]
+
+    @property
+    def reached(self):
+        return self._part.reached
+
+    def reserve(self, items):
+        self.whole.reserve(items)
+        self._part.reserve([self._at[n] for n in items if n in self._at])
+
+    def tell(self, item, fields):
+        self.whole.tell(item, fields)
+        if item in self._at:
+            self._part.tell(self._at[item], fields)
+
+    def still_to_read(self, worth):
+        return self._part.still_to_read(worth)

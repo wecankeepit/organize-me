@@ -12,7 +12,7 @@ from .questions import divided
 from .read import need_drive
 from .reader import A_DATE, OWN, SHARED
 from .scan import disk_path
-from .understand import Understanding
+from .understand import Understanding, Within
 
 WAITING = "SELECT file_id, sheet, place FROM seen WHERE facts IS NULL AND failed IS NULL ORDER BY sheet, place"
 
@@ -28,6 +28,8 @@ class Looking:
         self.facts = {}
         for r in self.db.execute("SELECT file_id, facts, failed FROM seen WHERE facts IS NOT NULL OR failed IS NOT NULL ORDER BY at").fetchall():
             self._take(r["file_id"], json.loads(r["facts"]) if r["facts"] else None)
+        if reading.inside is not None:
+            self.understanding = Within(self.understanding, [n for id, n in self.number.items() if id in reading.inside])
 
     def _take(self, file_id, facts):
         if facts is not None and facts.get("unreadable"):
@@ -62,7 +64,7 @@ class Looking:
             self.db.commit()
             del cells[:]
 
-        tried, drawn = 0, [self.number[i] for i in self.reading.draw(check, "pictures", self.number)] if check else []
+        tried, drawn = 0, [self.number[i] for i in self.reading.draw(check, "pictures", self.number if self.reading.inside is None else self.number.keys() & self.reading.inside)] if check else []
         self.understanding.reserve(drawn)
         self.reached = False
         count += len(drawn)

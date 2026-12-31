@@ -443,6 +443,73 @@ class Gates(unittest.TestCase):
         self.assertEqual(sorted(f["date"] for f in by_code), ["2009-05-%02d" % d for d in range(1, 13)])
         self.assertTrue(all("place" not in f for f in by_code))
 
+    def test_a_pass_through_one_deep_folder(self):
+        subjects = ["the leaking roof", "a school play", "bus times", "a borrowed ladder", "seed prices", "the choir's trip", "an old bicycle", "tax letters"]
+        for n, about in enumerate(subjects):
+            self.put("Papers/House/Loose/note%d.txt" % n, ("A page about %s, written on a rainy afternoon and never sorted." % about).encode())
+        for n in range(40):
+            self.put("Papers/Club/minutes %02d.txt" % n, ("Minutes of evening %d of the chess club, with the results." % n).encode())
+        self.put("Archive/roof.txt", b"The receipt for the new gutter, kept twice.")
+        self.put("Papers/House/Loose/Deeper/roof again.txt", b"The receipt for the new gutter, kept twice.")
+        self.put("Papers/House/Loose/Shut/diary.txt", b"Nobody is to read this page of a diary.")
+        self.put("Papers/House/Loose Ends/other.txt", b"A folder whose name only begins the same.")
+        for n in range(4):
+            invented.jpg(self.put("Papers/House/Loose/IMG_%04d.jpg" % n, b""), datetime.date(2011, 5, n + 1), (57.41, -6.19), ("Canon", "Model %d" % n))
+            invented.jpg(self.put("Papers/Club/IMG_%04d.jpg" % (n + 50), b""), datetime.date(2012, 5, n + 1), (57.41, -6.19), ("Canon", "Model %d" % n))
+        self.list()
+        run("allow", "Papers/House/Loose/Shut", "--who", "nobody", "--work", self.work)
+        inside = "Papers/House/Loose"
+
+        def packet(*more):
+            code, said = run("next", "--work", self.work, *more)
+            self.assertEqual(code, 0, said)
+            return [json.loads(line) for line in (self.work / "to-read.txt").read_text("utf-8").partition("Items:\n")[2].splitlines() if line]
+
+        def learn(items):
+            answers = self.work / "answers.jsonl"
+            answers.write_text("".join(json.dumps({"id": i["id"], "home": "here", "type": "note", "title": i.get("text", "Photo")[:30], "description": i.get("text", "A photo"), "project": subjects[int(i["path"][-5])] if "note" in i["path"] else None}) + "\n" for i in items), "utf-8")
+            code, said = run("learn", answers, "--work", self.work)
+            self.assertEqual(code, 0, said)
+
+        self.assertIn("0 were looked into", run("gates", "--inside", inside, "--work", self.work)[1])
+        waiting = packet("--count", "2", "--worth", "0")          # these wait for an answer; the packet for the folder leaves them out unless they lie in it
+        first = packet("--count", "5", "--inside", inside)
+        self.assertGreaterEqual(len(first), 4)
+        found = {i["path"] for i in first}
+        learn(first)
+        for _ in range(5):
+            more = packet("--count", "5", "--inside", str(self.top / inside))       # the place on the disk will do too
+            if not more:
+                break
+            self.assertFalse(found & {i["path"] for i in more})
+            found |= {i["path"] for i in more}
+            learn(more)
+        texts = {p for p in found if not p.endswith("jpg")}
+        self.assertLessEqual({"%s/note%d.txt" % (inside, n) for n in range(8)}, texts, "in a mixed folder every file is worth reading")
+        self.assertEqual({p for p in texts if "note" not in p} - {"Archive/roof.txt", inside + "/Deeper/roof again.txt"}, set())
+        self.assertEqual(len([p for p in texts if "roof" in p]), 1, "a copy is read once, wherever the copy that is read lies")
+        said = run("gates", "--inside", inside, "--work", self.work)[1]
+        self.assertIn("%s: 14 files are listed there. 13 items may be opened" % inside, said)
+        self.assertGreaterEqual(int(said.partition(" were looked into")[0].split()[-1]), 9, said)       # all texts, and some of the photos, which agree
+        self.assertTrue({i["path"] for i in waiting} - found <= {i["path"] for i in packet("--count", "2", "--worth", "0")}, "what waited before still waits")
+
+        self.assertEqual(run("next", "--inside", "Papers/Nowhere", "--work", self.work)[0], 1)
+        self.assertEqual(run("share", "--inside", inside, "--work", self.work)[0], 1)
+
+    def test_describing_one_folder(self):
+        for place in ("Shelf/One", "Shelf/Two"):
+            for n in range(3):
+                self.put("%s/%s.txt" % (place, "abc"[n]), ("%s holds a long page with plain words, number %d, about the garden and what grows in it every summer when it rains." % (place, n)).encode())
+        self.list()
+        code, said = run("describe", "--count", "50", "--inside", "Shelf/Two", "--work", self.work)
+        self.assertEqual(code, 0, said)
+        self.assertIn("Code opened 3 files.", said)
+        self.assertIn("  3 wait for code to open them", run("describe", "--work", self.work)[1])
+        code, said = run("describe", "--count", "50", "--work", self.work)
+        code, said = run("describe", "--claude", "50", "--inside", "Shelf/One", "--work", self.work)
+        items = [json.loads(line) for line in (self.work / "to-read.txt").read_text("utf-8").partition("Items:\n")[2].splitlines() if line]
+        self.assertEqual({i["path"].rpartition("/")[0] for i in items}, {"Shelf/One"}, said)
+
     def test_try_again_what_could_not_be_made_out(self):
         for n in range(3):
             self.put("odd/%d.xyz" % n, bytes([n]) * 50)

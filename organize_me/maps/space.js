@@ -10,6 +10,7 @@ const Space = (() => {
     other: "In use, but not listed here",
     lost: "Lost to whole blocks",
     hidden: "Downloadable files, hidden",
+    unclear: "In use or free, not known which",
   };
 
   /** For every value of the facet "where", the number of its drive, or -1. */
@@ -56,7 +57,7 @@ const Space = (() => {
       // Where the drive was listed from its top, that folder is the drive itself, so its box would be there twice.
       if (d.top && box.kids.length === 1 && box.kids[0].kids.length && box.kids[0].f === "where" && !where.parent[box.kids[0].v]) box = { ...box, kids: box.kids[0].kids };
       if (d.total) {
-        const parts = { free: d.free, won: d.won ?? 0, rest, other: d.other, lost: d.lost, hidden: Math.max(0, sizes[k] - node.bytes) };
+        const parts = { free: d.free ?? 0, unclear: d.unclear ?? 0, won: d.won ?? 0, rest, other: d.other, lost: d.lost, hidden: Math.max(0, sizes[k] - node.bytes) };
         Object.entries(parts).forEach(([part, bytes], i) => {
           if (bytes > 0) box.kids.push({ id: node.id - 1 - i, part, of: d, f: null, v: 0, files: 0, bytes, value: bytes, from: Infinity, to: -Infinity, kids: [] });
         });
@@ -79,16 +80,35 @@ const Space = (() => {
     });
   }
 
+  /**
+   * The room on all drives whose free part is known, as the sum of the numbers that the page shows for each.
+   * It shows a cloud drive's room with 1,024 GB to a TB and that of others with 1,000, so 2 TB of either count as 2 TB here.
+   */
+  function together(drives) {
+    const shown = (n, d) => {
+      let i = 0;
+      while (d.cloud && n >= 1024 && i < 4) {
+        n /= 1024;
+        i++;
+      }
+      return n * 1000 ** i;
+    };
+    const known = drives.filter((d) => d.free != null);
+    return { free: known.reduce((a, d) => a + shown(d.free, d), 0), total: known.reduce((a, d) => a + shown(d.total, d), 0) };
+  }
+
   /** What to say about one part of a drive. */
   function says(part, d, bytes) {
     if (part === "free") return "Nothing is stored here.";
     if (part === "rest") return "Only the largest files have a box of their own here.";
     if (part === "won") return "This much more would be free after formatting, because files would no longer fill such large blocks.";
+    if (part === "other" && d.cloud) return "This much of the plan is in use, but not by the files on these maps. It can be mail, photos, the trash, backups of phones, and what others keep there who share the plan.";
+    if (part === "unclear") return "How much of the plan is in use in all isn’t known here. Mail, photos, the trash and people who share the plan can take a part of this. Tell Claude how much the storage page of your cloud drive says is used.";
     if (part === "other") return "This much of the drive is in use, but not by the files on these maps: files in folders that weren’t listed, the system, and the drive’s own tables.";
     if (part === "lost") return `This drive gives out room in blocks of ${bytes(d.block)}. A file always takes up whole blocks, even a tiny one, so the files take more room than their sizes add up to. This was worked out from the sizes, so it is about right.`;
     return "Listed files that you could download again. The switch above the maps hides them, but they still take up this room.";
   }
 
-  return { PARTS, onDrive, wrap, skipDrives, says };
+  return { PARTS, onDrive, wrap, skipDrives, together, says };
 })();
 if (typeof module !== "undefined") module.exports = Space;

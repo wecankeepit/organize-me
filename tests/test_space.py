@@ -130,7 +130,7 @@ class Fits(unittest.TestCase):
         sizes = {"A": array("d", [1.0] * 10), "B": array("d", [5.0])}
         room = lambda free, block: [{"free": free, "block": block}]  # noqa: E731
         listed = {"A": 10, "B": 5, "C": 0}
-        go = lambda rooms: keeping._targets(["B", "C", "A"], sizes, listed, rooms, {"C"})  # noqa: E731
+        go = lambda rooms: keeping._targets(["B", "C", "A"], sizes, listed, keeping._left(rooms), {"C"})  # noqa: E731
         self.assertEqual(go({})[0]["A"], "B")
         self.assertEqual(go({"B": room(10, 1)}), ({"A": "B", "B": "A", "C": "B"}, []), "the cloud drive holds less than that so far")
         self.assertEqual(go({"B": room(39, 4)})[0]["A"], keeping.SECOND, "ten small files take forty bytes in blocks of four")
@@ -138,7 +138,7 @@ class Fits(unittest.TestCase):
 
     def test_copies_of_two_drives_share_the_room(self):
         sizes = {"A": array("d", [6.0]), "B": array("d", [5.0])}
-        target, full = keeping._targets(["C", "A", "B"], sizes, {}, {"C": [{"free": 10, "block": 1}], "A": [{"free": 0, "block": 1}], "B": [{"free": 0, "block": 1}]}, ())
+        target, full = keeping._targets(["C", "A", "B"], sizes, {}, {"C": (10, 1), "A": (0, 1), "B": (0, 1)}, ())
         self.assertEqual((target["A"], target["B"], "C" in full), ("C", keeping.SECOND, True))
 
 

@@ -14,8 +14,9 @@ import os
 import re
 import subprocess
 import sys
+import time
 
-from . import cloud
+from . import cloud, space
 from .work import Refused
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -249,22 +250,29 @@ def keep(db, of=of):
     db.commit()
 
 
-SIZE = re.compile(r"^\s*(\d+(?:[.,]\d+)?)\s*(GB|TB)\s*$", re.I)
+SIZE = re.compile(r"^\s*(\d+(?:[.,]\d+)?)\s*(MB|GB|TB)\s*$", re.I)
+UNITS = {"MB": 1 << 20, "GB": 1 << 30, "TB": 1 << 40}         # Google counts so: its 15 GB are 16,106,127,360 bytes
 
 
-def plan(db, name, size):
-    """Notes how much room the person has in a cloud drive, in their words, such as "2 TB". Returns the bytes."""
-    said = SIZE.match(size)
+def _said(words):
+    said = SIZE.match(words)
     if not said:
-        raise Refused('Give the size of the plan as in "15 GB" or "2 TB".')
+        raise Refused('Give the sizes as in "15 GB" or "2 TB".')
+    return round(float(said[1].replace(",", ".")) * UNITS[said[2].upper()])
+
+
+def plan(db, name, size, used=None):
+    """Notes how much room the person has in a cloud drive and how much of it is in use in all, in their words, such as "2 TB". Returns the two in bytes."""
+    size, used = _said(size), None if used is None else _said(used)
+    if not size:
+        raise Refused("A plan has some room.")
     rows = [r[0] for r in db.execute("SELECT r.id FROM roots r JOIN joined j ON j.root_id = r.id WHERE j.source LIKE ? AND LOWER(?) IN (LOWER(r.label), LOWER(r.computer))", (cloud.SOURCE + "%", name.strip()))]
     if not rows:
         raise Refused("No cloud drive on the list is called %s. List it first." % name)
-    size = round(float(said[1].replace(",", ".")) * (1e9 if said[2].upper() == "GB" else 1e12))
     for root in rows:
-        db.execute("INSERT OR REPLACE INTO plans VALUES (?, ?)", (root, size))
+        db.execute("INSERT OR REPLACE INTO plans VALUES (?, ?, ?, ?)", (root, size, used, time.time()))
     db.commit()
-    return size
+    return size, used
 
 
 # ---------- the line ----------
@@ -277,6 +285,12 @@ def amount(n, unit):
     while n >= 999.5 and i < len(steps) - 1:
         n, i = n / 1000, i + 1
     return "%s %s%s" % ("%.1f" % n if i and n < 9.95 else "%.0f" % n, steps[i], unit)
+
+
+def room(n):
+    """The same for the room in a cloud, in the units of its maker."""
+    step = next((s for s in (UNITS["TB"], UNITS["GB"]) if n >= 0.9995 * s), UNITS["MB"])
+    return amount(n / step * {UNITS["TB"]: 1e12, UNITS["GB"]: 1e9}.get(step, 1e6), "B")
 
 
 def _some(known, all, one, many):
@@ -333,17 +347,17 @@ def total(db, found, drives, on):
         more.append("Drives: %s." % ", ".join("%s (%s)" % (name, amount(rooms[name], "B") if name in rooms else "size not known") for name in sorted(disks, key=lambda n: -rooms.get(n, 0))))
     owned = [("%s (%s)" % (amount(sum(known), unit), _some(len(known), all, one, many)) if known else "%s, %s not known" % (_some(all, all, one, many), what))
              for known, all, unit, one, many, what in ((known_cpus, cpus, "Hz", "CPU", "CPUs", "speed"), (known_gpus, gpus, "Hz", "GPU", "GPUs", "speed"), (list(rooms.values()), len(disks), "B", "drive", "drives", "size")) if all]
-    plans = dict(db.execute("SELECT root_id, bytes FROM plans").fetchall()) if _has(db, "plans") else {}
+    plans = {r[0]: (r[1], r[2]) for r in db.execute("SELECT root_id, bytes, used FROM plans")} if _has(db, "plans") else {}
     accounts, rented = {}, []
     for root in clouds:
         accounts.setdefault(roots[root][1], []).append(root)
     for name, some in sorted(accounts.items()):
-        used = db.execute("SELECT COALESCE(SUM(f.size), 0) FROM files f JOIN dirs d ON d.id = f.dir_id WHERE d.root_id IN (%s) AND d.path != ? AND d.path NOT LIKE ? || '/%%'" % ",".join(map(str, some)), (cloud.OTHERS, cloud.OTHERS)).fetchone()[0]
-        size = next((plans[r] for r in some if r in plans), None)
+        used = space.own(db, some)
+        size, full = next((plans[r] for r in some if r in plans), (None, None))
         rented.append((size, used))
-        more.append("%s: %s." % (name, "a plan of %s, with %s in listed files" % (amount(size, "B"), amount(used, "B")) if size else "%s in listed files. The size of the plan isn't known yet" % amount(used, "B")))
+        more.append("%s: %s." % (name, "a plan of %s, with %s%s in listed files" % (room(size), "%s in use and " % room(full) if full is not None else "", amount(used, "B")) if size else "%s in listed files. The size of the plan isn't known yet" % amount(used, "B")))
     paid, open_ = sum(s for s, _ in rented if s), [u for s, u in rented if not s]
-    words = ([amount(paid, "B")] if paid else []) + (["%s in use" % amount(sum(open_), "B")] if open_ else [])
+    words = ([room(paid)] if paid else []) + (["%s in use" % amount(sum(open_), "B")] if open_ else [])
     more.append("Drives, computers and clouds count here once they are on these maps. CPUs: cores times the clock that all of them can hold, or the highest clock where only that is known. "
                 "GPUs: shading units times their clock, which is about half of the FLOPS that makers name. The numbers are rounded.")
     return {"owned": owned, "rented": " and ".join(words) or "nothing yet", "more": more}

@@ -19,6 +19,7 @@ INSIDE, CABLE, THUNDERBOLT, SLOW_CABLE, CARD, NETWORK = "inside", "usb", "thunde
 NVME = "nvme"                           # inside the computer, on its fastest path
 FAST, MIDDLE, SLOW, CLOUD, PHONE, UNKNOWN = "Fast storage", "Middle storage", "Slow storage", "In the cloud", "On a phone", "Speed not known"
 SAID, MEASURED, PERSON = "system", "measured", "person"
+OWN = re.compile(r"^(/$|/(Users|home|root|System|Library|Applications)(/|$)|C:)", re.I)      # places on the drive that the computer starts from
 ANSWERS = {"ssd": SOLID, "disk": SPINS}
 
 

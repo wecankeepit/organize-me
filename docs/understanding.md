@@ -80,6 +80,15 @@ On the 300 invented files, with a reader that is never wrong:
 
 Told and wrong, or told where there was nothing to tell. At 5: none. At 1: 11 projects, 9 places and 4 persons. At 0.3: 2 projects, 1 place and 5 persons.
 
+**One folder at a time** (`--inside FOLDER`, with `gates`, `next`, `pictures` and `describe`). The usual pass goes where a reading helps the most files, so a small mixed folder several levels down
+waits long, or for good: there each reading helps only its own file. Yet it is there that contents can suggest quite another arrangement. With `--inside` only the files in that folder are chosen from, wherever their copies lie,
+and the gate stands at 0.3, so that a mixed folder is read file by file and one whose files agree still stops early. `gates --inside FOLDER` says first how far that folder has come, how many of its files were looked
+into and how many know only what their neighbors told, and how many readings are left at most. Folders that were closed stay closed.
+Tried on 40,000 invented files in 200 orderly folders, with one mixed folder of 120 files four levels down: the usual pass read 18 of these 120 before its gate closed, and the pass inside read the other 102. In an orderly folder of 200 it stopped after 20.
+
+What a pass leaves for an arrangement of such a folder is in the table `known`: for each file its type, project, person, place, event, date, title and description, each with its source. *Read*, *seen*, *together*, *alike*, *model*
+and *code* come from a look into files. *Shared* and *series* come from the neighbors, so they follow today's folders and are no reason to change them.
+
 **Judged by likeness** (`alike`). The files a model has read teach code to judge the rest, an idea from [the web is public good](https://github.com/wecankeepit/webispublicgood/blob/main/METHOD.md), where a large model's answers about a sample taught a small one. Here it needs no
 training: a file is compared with the few that share its rare words. How alike is enough is measured first, by letting the files that were read judge each other, and only a likeness at which 95 of 100
 came out right is trusted. It gives type, project, person, place and event, never a title and never "elsewhere". Only numbers that stand for words are kept, not the text.
@@ -119,7 +128,7 @@ the second the facts wrong. The rest is not known.
 | Any order, nothing shared | 2% / 0% | 3% / 0% | 7% / 0% | 13% / 1% | 27% / 2% | 76% / 4% |
 | One per folder, believed for all | 66% / 1% | 70% / 2% | 70% / 2% | 70% / 2% | 70% / 2% | 70% / 2% |
 | **As planned** | 37% / 0% | 70% / 0% | 92% / 1% | 97% / 1% | 99% / 2% | 98% / 4% |
-| **As planned, a third of the files in one heap** | 14% / 3% | 41% / 2% | 60% / 2% | 66% / 1% | 77% / 2% | 89% / 4% |
+| **As planned, a third of the files in one heap** | 17% / 2% | 40% / 2% | 60% / 1% | 66% / 2% | 76% / 2% | 90% / 4% |
 
 The numbers are averages of 5 runs.
 
@@ -174,6 +183,10 @@ What was read in a file beats what its name or folder suggests; what is only sha
 The facts become facets, and each order of facets is a folder system, as in [facets.md](facets.md). Claude proposes the facets again after the first few
 hundred readings, because content shows subjects that no folder names. New facets need no new reading if the facts are there. If they are not, only the groups
 where the question matters are read again.
+
+**From the bottom up** (built). A pass over contents need not cover everything before it changes a map. `maps` looks at every folder by itself: one that was only crowded gets an arrangement as soon as three files in it were looked into and what they told divides it well.
+What was only shared by files around a file doesn't count there, because it repeats today's folders. When three projects or events turn out to lie in several folders of one folder, that folder is named too. Each says what it rests on, and `fit.md` says where to read next, with
+`--inside`. See "Inside one folder" in [facets.md](facets.md).
 
 ## 7. Knowing when to stop
 - **A blind check** (built). `next --check 50` and `pictures --check 50` add files drawn at random from those that were told something by files around them and that nobody opened. The reader isn't told what was shared. `gates` then shows how
@@ -314,6 +327,7 @@ reports without a project. **Judging by likeness will do worse on real files**: 
 python3 -m organize_me gates --work WORK                            # how many files stand where, and what the next pass would take
 python3 -m organize_me next --count 100 --work WORK                 # opens files, writes WORK/to-read.txt, stops at the gate
 python3 -m organize_me learn answers.jsonl --model haiku --work WORK
+python3 -m organize_me gates --inside "Papers/House" --work WORK       # one folder: how far it has come. The same with next, pictures and describe
 python3 -m organize_me correct fixes.jsonl --work WORK              # {"id": 12, "project": "Lake house", "person": null} or {"id": 12, "forget": true}
 python3 -m organize_me undo --work WORK                             # takes back the last batch
 python3 -m organize_me same names.jsonl --work WORK                 # now and then: names that mean the same
@@ -328,7 +342,7 @@ python3 -m organize_me describe --work WORK                         # a title an
 python3 -m organize_me read-here --count 10 --model NAME --work WORK    # or: a model on this computer reads
 ```
 
-Claude reads `to-read.txt` itself or gives it to one `file-reader` helper, then repeats `next` and `learn` until the gate is reached. `to-compare.txt` is better read by the session's own, stronger model.
+Claude reads `to-read.txt` itself or gives it to one `file-reader` helper, then repeats `next` and `learn` until `next` finds nothing more to read. `to-compare.txt` is better read by the session's own, stronger model.
 After `compare`, `next` may find new work, because a solved puzzle can make groups agree. The text of a file is deleted from
 the work folder once it has been read. `next` and `read-here` leave the drive alone in the quiet hours, as every job does.
 

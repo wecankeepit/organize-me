@@ -49,11 +49,12 @@ def _scope(m, roots):
 
 def save(db, text):
     """Takes in the marks of a page. Returns (marks saved, marks taken back). Nothing is saved if one of them is wrong."""
+    from . import offline           # it opens nothing here, but knows modules that need this one
     try:
         raw = json.JSONDecoder().raw_decode(text[max(text.find("{"), 0):])[0]       # pasted marks begin with a line for Claude
         if raw["format"] != FORMAT:
             raise ValueError
-        listed, whose, chosen, homes = raw["marks"], raw["inventory"], raw.get("selection") or [], raw.get("homes") or []
+        listed, whose, chosen, homes, clouds = raw["marks"], raw["inventory"], raw.get("selection") or [], raw.get("homes") or [], raw.get("clouds") or []
         roots = {r[0] for r in db.execute("SELECT id FROM roots")}
         rows = []
         for number, m in enumerate(listed, 1):
@@ -69,6 +70,9 @@ def save(db, text):
         for h in homes:
             if not isinstance(h, dict) or h.get("root") not in roots or h.get("place") not in ("here", "elsewhere", None):
                 raise Refused("What was said about the place of a drive can't be used. Nothing was saved.")
+        for c in clouds:
+            if not isinstance(c, dict) or c.get("root") not in roots or not isinstance(c.get("folder"), str) or c.get("answer") not in (offline.YES, offline.NO, None):
+                raise Refused("What was said about a cloud for a folder can't be used. Nothing was saved.")
     except (ValueError, KeyError, TypeError):
         raise Refused("This isn't a file of marks from the maps page. Nothing was saved.")
     if whose != identity(db):
@@ -85,8 +89,10 @@ def save(db, text):
             db.execute("INSERT INTO picks VALUES (?, ?, ?, ?, 'person', '')", (p["root"], p["folder"], p["name"], p["answer"]))
     for h in homes:
         _home(db, h["root"], h["place"])
+    for c in clouds:
+        offline.note(db, c["root"], c["folder"], c["answer"])
     db.commit()
-    answers = [answer for _, answer in rows] + [p["answer"] for p in chosen] + [h["place"] for h in homes]
+    answers = [answer for _, answer in rows] + [p["answer"] for p in chosen] + [h["place"] for h in homes] + [c["answer"] for c in clouds]
     back = sum(answer is None for answer in answers)
     return len(answers) - back, back
 

@@ -1,16 +1,18 @@
-"""Four invented people who have little in common, to see whether the sorter and the maps suit each of them, and not only the life of make.py.
+"""Five invented people who have little in common, to see whether the sorter and the maps suit each of them, and not only the life of make.py.
 
-    python3 examples/invented/people.py student private/student            # or family, workshop, retired
+    python3 examples/invented/people.py student private/student            # or family, workshop, retired, society
     python3 -m organize_me maps --work private/student --title "Example: a student with one laptop" --invented
 
 - student: one laptop, two years, courses, downloads and screenshots.
 - family: the photos of two phones, a laptop and a disk with older copies.
 - workshop: a joiner's office computer and network drive, by client and job.
 - retired: a computer in Germany, with folders in German and a stick with copies.
+- society: a local history society, whose top folders are in good order while four folders several levels down are not. `society FOLDER read` adds what a pass over contents would find.
 
 The files are made for a moment in a temporary folder, with their full sizes but taking almost no space, and go through the real `run`, so the sorter judges them as it
 would anybody's. truth() has the right answers, by path. The facets beside this file, in people/, are what Claude would write for each.
 """
+import json
 import os
 import random
 import shutil
@@ -205,10 +207,68 @@ def retired():
     return us
 
 
-PEOPLE = {"student": student, "family": family, "workshop": workshop, "retired": retired}
+def society():
+    """Top folders that need no change, and trouble only several levels down."""
+    me, pc = Life(5), "Society laptop"
+    put = lambda path, low, high, at, truth="mine": me.put(pc, path, low, high, at, truth)  # noqa: E731
+    for year in range(2015, 2027):
+        for what in ("minutes spring", "minutes autumn", "annual report", "accounts"):
+            put("Society/Committee/%d/%d %s.docx" % (year, year, what), 30 * KB, 300 * KB, day(year, 4 if "spring" in what else 10, 6))
+        for n in range(1, 5):
+            put("Society/Newsletter/Issues/%d/Newsletter %d-%d.pdf" % (year, year, n), 1 * MB, 6 * MB, day(year, 3 * n, 1))
+        for event in ("Summer walk", "Open day"):
+            me.photos(pc, "Photos/%d/%s" % (year, event), lambda n, at: at.strftime("P%m%d_%H%M%S.jpg"), 22, day(year, 6 if event == "Summer walk" else 9, 12, 10), 0.1, 2 * MB, 5 * MB)
+        put("Home/Insurance/%d policy.pdf" % year, 90 * KB, 400 * KB, day(year, 1, 20))
+        put("Home/Car/%d inspection.pdf" % year, 90 * KB, 400 * KB, day(year, 8, 2))
+    # Five levels down, everything that anybody typed up lies in one folder.
+    people = ("Ada Finch", "Bram Oakes", "Clara Whitlow", "Dev Harker", "Elsie Marlow", "Frank Tully", "Greta Lunn", "Hugh Pell")
+    for n, name in enumerate(people):
+        for m in range(1, 9):
+            at = day(2018 + n // 2, 1 + m, 3 + n)
+            for k, state in enumerate(("draft", "corrected draft", "final")):
+                put("Society/Archive/Oral history/Interviews/Transcripts/%s tape %d %s.docx" % (name, m, state), 30 * KB, 200 * KB, at + timedelta(days=9 * k))
+    # One folder for each sender, and one file in each.
+    luck = random.Random(6)
+    for n in range(46):
+        name = "%s %s" % (luck.choice(("Alma", "Boris", "Cora", "Dora", "Emil", "Fay", "Gus", "Hetty")), luck.choice(("Abel", "Birch", "Cole", "Drew", "Eames", "Frost", "Gale", "Hurst"))) + " %02d" % n
+        at = day(2016 + n % 10, 1 + n % 12, 9)
+        put("Society/Newsletter/Submissions/By sender/%s/%s.docx" % (name, luck.choice(("Letter about the old bridge", "Recipe from my aunt", "The flood year", "A walk to the quarry", "School days"))), 20 * KB, 90 * KB, at)
+    # Scanned in one week, under the names that the scanner gave. Only their contents tell what they are.
+    for n in range(SCANS):
+        put("Society/Archive/Papers/Scanned/To sort/scan%04d.pdf" % (n + 1), 300 * KB, 3 * MB, day(2023, 2, 6 + n % 5, 9) + timedelta(minutes=2 * n))
+    for project in ABOUT[:3]:
+        for n, what in enumerate(("panel text", "loans list", "opening speech", "floor plan")):
+            put("Society/Exhibitions/%s/%s.docx" % (project, what), 40 * KB, 500 * KB, day(2024, 2 + n, 5))
+            put("Society/Talks/%s/%s talk.pptx" % (project, ("short", "long", "school", "library")[n]), 2 * MB, 20 * MB, day(2025, 2 + n, 5))
+    return me
+
+
+SCANS = 180
+ABOUT = ("Mill strike", "Canal", "Village school", "Railway halt")
+
+
+def read_scans(work, share=0.4):
+    """What a pass over the contents would have found in the scans: the pretend reader looked into some, and says nothing of the rest."""
+    from organize_me import reader
+    db = reader.connect(work)
+    lists = inventory.connect(work)
+    for n, (id, name) in enumerate(lists.execute("SELECT id, name FROM files WHERE name LIKE 'scan0%' ORDER BY name").fetchall()):
+        read = n % 10 < 10 * share
+        project = ABOUT[n // 9 % 4]
+        facts = {"project": [project, 1.0, "read"] if read else [project, 0.8, "shared"]}
+        if read:
+            facts.update(title=["Letter about the " + project.lower(), 1.0, "read"], description=["A letter to the society about the %s." % project.lower(), 1.0, "read"], home=["here", 1.0, "read"])
+        db.execute("INSERT OR REPLACE INTO known (file_id, facts) VALUES (?, ?)", (id, json.dumps(facts)))
+    db.commit()
+    db.close()
+    lists.close()
+
+
+PEOPLE = {"student": student, "family": family, "workshop": workshop, "retired": retired, "society": society}
 # Each drive: its address, its computer, its size in GB, and what else is on it.
 DRIVES = {"Macintosh HD": ("/Users/sam", "Sam's MacBook", 250, 96), "Family laptop": ("C:/Users/Dana", "Family laptop", 500, 170), "Backup disk": ("E:/", "Family laptop", 1000, 210),
-          "Office PC": ("C:/Users/office", "Office PC", 500, 220), "Workshop drive": ("//workshop/shared", "Office PC", 2000, 340), "Zuhause": ("C:/Users/Renate", "Renates PC", 250, 90), "USB-Stick": ("F:/", "Renates PC", 64, 2)}
+          "Office PC": ("C:/Users/office", "Office PC", 500, 220), "Workshop drive": ("//workshop/shared", "Office PC", 2000, 340), "Zuhause": ("C:/Users/Renate", "Renates PC", 250, 90), "USB-Stick": ("F:/", "Renates PC", 64, 2),
+          "Society laptop": ("C:/Users/Ruth", "Ruth's laptop", 500, 130)}
 
 
 def make(person, folder):
@@ -254,7 +314,9 @@ def truth(person):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 3 or sys.argv[1] not in PEOPLE:
+    if len(sys.argv) not in (3, 4) or sys.argv[1] not in PEOPLE or sys.argv[3:] not in ([], ["read"]):
         raise SystemExit(__doc__)
     build(sys.argv[1], sys.argv[2])
+    if sys.argv[3:]:
+        read_scans(sys.argv[2])
     print("Written to", sys.argv[2])

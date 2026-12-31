@@ -206,7 +206,11 @@ class Facets:
         if only is not None and only not in [p[0] for p in path]:
             self.problems.append(f"map {name!r}: only must be one of the facets in its path")
             only = None
-        self.maps.append({"name": str(name), "motto": str(m.get("motto") or ""), "says": str(m.get("says") or ""), "path": path, "size": size, **({"only": only} if only else {})})
+        inside = m.get("inside")
+        if inside is not None and (not isinstance(inside, str) or not inside.strip()):
+            self.problems.append(f"map {name!r}: inside must be a folder, such as \"Old laptop/Documents/Scans\"")
+            inside = None
+        self.maps.append({**({"inside": inside, "loose": bool(m.get("loose"))} if inside else {}), "name": str(name), "motto": str(m.get("motto") or ""), "says": str(m.get("says") or ""), "path": path, "size": size, **({"only": only} if only else {})})
 
     # ---------- labelling ----------
 

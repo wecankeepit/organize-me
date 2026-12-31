@@ -15,8 +15,11 @@
   python3 -m organize_me survey         what the files are about, for Claude to propose facets from
   python3 -m organize_me check          how well Claude's facets fit
   python3 -m organize_me selection [FILE]   the files with most signs of work or praise, for Claude to judge; with FILE, take in the answers
+  python3 -m organize_me for-cloud [ANSWERS]     look over the names of the folders that would get a copy in a cloud, and take in what was doubtful
+  python3 -m organize_me for-cloud --kind work --cloud no     the person's answer for one kind of doubtful things
+  python3 -m organize_me allow FOLDER --cloud yes      the person said that a copy of this folder may go to a cloud, or "no" for one that must not
   python3 -m organize_me place DRIVE elsewhere   the person said that this drive is in another place than the others, or "here" again
-  python3 -m organize_me plan "Google Drive" "2 TB"   the person said how much room their cloud drive has
+  python3 -m organize_me plan "Google Drive" "2 TB" "310 GB"   the person said how much room their cloud drive has, and how much of it is in use in all
   python3 -m organize_me maps           the page with the maps
   python3 -m organize_me pack           put this computer's list into one file, to take to another computer
   python3 -m organize_me join FILE      take in the list of another computer, for one map of both; again for a newer one; or a folder of such lists
@@ -24,6 +27,7 @@
   python3 -m organize_me phone [NAME]   list the phones on the cable: names, folders, sizes and dates only; nothing on them is opened, copied or changed
   python3 -m organize_me gates          how many files stand at each gate, and what the next pass would take
   python3 -m organize_me next           open the files most worth reading, and write to-read.txt for a reader; stops at the gate
+  python3 -m organize_me next --inside FOLDER       the same for one folder and those in it; also with gates, pictures and describe
   python3 -m organize_me learn FILE     take in the reader's answers, one JSON line each
   python3 -m organize_me correct FILE   change facts of files that were read or seen; {"id": 12, "forget": true} drops an answer
   python3 -m organize_me undo           take back the last batch of answers or corrections
@@ -51,12 +55,12 @@ import sys
 import time
 from pathlib import Path
 
-from . import choose, chosen, closed, cloud, covered, describe, inventory, known, listed, mapping, marks, media, others, phones, pictures, power, questions, read, reader, refresh, scan, several, sorter, taken, work
+from . import choose, chosen, closed, cloud, covered, describe, inventory, known, listed, mapping, marks, media, offline, others, phones, pictures, power, questions, read, reader, refresh, scan, several, sorter, taken, work
 
 
 def parser():
     p = argparse.ArgumentParser(prog="organize_me", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("do", choices=["run", "refresh", "scan", "sort", "look", "copies", "status", "covered", "stop", "questions", "answer", "marks", "known", "pack", "join", "cloud", "phone", "survey", "check", "selection", "place", "plan", "maps",
+    p.add_argument("do", choices=["run", "refresh", "scan", "sort", "look", "copies", "status", "covered", "stop", "questions", "answer", "marks", "known", "pack", "join", "cloud", "phone", "survey", "check", "selection", "for-cloud", "place", "plan", "maps",
                                   "allow", "gates", "next", "learn", "compare", "pictures", "alike", "same", "read-here", "share", "correct", "undo", "describe", "taken", "speed"])
     p.add_argument("what", nargs="*", help="the folder for run and scan, the file for answer (- reads from the input)")
     p.add_argument("--linked", metavar="FOLDER", help="for run: the folders that the person named in this folder with \"Choose folders\"; no others")
@@ -81,11 +85,14 @@ def parser():
     p.add_argument("--by", choices=["claude", "person"], default="claude", help="who gave the answers")
     p.add_argument("--limit", type=int, default=40, help="how many questions to show")
     p.add_argument("--records", action="store_true", help="for allow: also records about patients, pupils, clients and employees, which otherwise stay closed. Only when the person said so")
+    p.add_argument("--kind", help="for for-cloud: the kind of doubtful folders that the person gave an answer for, with --cloud yes or no")
+    p.add_argument("--cloud", choices=["yes", "no"], help="for allow: whether the map may suggest a cloud for copies of this folder, as the person said. It changes nothing about who may read")
     p.add_argument("--who", choices=["computer", "claude", "nobody"], help="for allow and next: who may read the contents")
     p.add_argument("--count", type=int, help="the most files to read: 25 at first, and 300 for known")
     p.add_argument("--mb", type=float, default=500, help="for known: the most megabytes to read")
     p.add_argument("--check", type=int, default=0, help="with next and pictures: so many files more, drawn at random, to see whether what was shared with them is right")
-    p.add_argument("--worth", type=float, default=reader.WORTH, help="the gate: how many files one more reading must be expected to put right; 0 reads heaps one by one")
+    p.add_argument("--worth", type=float, help="the gate: how many files one more reading must be expected to put right, %g at first, and %g with --inside; 0 reads heaps one by one" % (reader.WORTH, reader.WORTH_INSIDE))
+    p.add_argument("--inside", metavar="FOLDER", help="for gates, next, pictures and describe: only the files of this listed folder and those in it")
     p.add_argument("--pack", type=int, metavar="N", help="for describe: write the first page of so many files to to-describe.jsonl, for a small model on one of your computers")
     p.add_argument("--trial", type=int, metavar="N", help="for describe: the same with files that Claude has read, to compare a small model with it; 0 deletes their pages")
     p.add_argument("--claude", type=int, metavar="N", help="for describe: hand so many files without a title to Claude, in to-read.txt; those that a small model was unsure of come first")
@@ -258,6 +265,9 @@ def reading(a):
         if len(a.what) != 1:
             raise work.Refused("Name one file of answers, or - to read them from the input.")
         lines = _reply(sys.stdin.read() if a.what[0] == "-" else Path(a.what[0]).read_text("utf-8")).split("\n")
+    if a.inside is not None and (a.do not in ("gates", "next", "pictures", "describe") or a.what):
+        raise work.Refused("--inside goes with gates, next, pictures and describe, and not with answers.")
+    a.worth = a.worth if a.worth is not None else reader.WORTH if a.inside is None else reader.WORTH_INSIDE
     if a.do == "read-here" and not a.model:
         raise work.Refused("Name the model with --model.")
     with work.Job(a.work, a.do, seconds=a.minutes and a.minutes * 60, say=say, pause=a.pause, timezone=a.timezone, max_gb=a.max_gb, series_names=a.series_names) as job:
@@ -269,10 +279,10 @@ def reading(a):
             if a.who != "nobody" and not a.records:
                 say("Records about patients, pupils, clients and employees stay closed there all the same, unless --records is added.")
             return 0
-        now = reader.Reading(job, "computer" if a.do == "describe" and not a.claude and not a.series or a.do in ("read-here", "learn", "compare", "same", "share", "correct", "undo", "taken") or a.do == "pictures" and lines is not None else a.who or "claude")
+        now = reader.Reading(job, "computer" if a.do == "describe" and not a.claude and not a.series or a.do in ("read-here", "learn", "compare", "same", "share", "correct", "undo", "taken") or a.do == "pictures" and lines is not None else a.who or "claude", a.inside)
         try:
             if a.do == "gates":
-                say("\n".join(now.gates(a.worth)))
+                say("\n".join(now.gates(a.worth) if a.inside is None else now.gates_inside(a.worth)))
                 return 0
             if a.do == "taken":
                 if a.retry:
@@ -306,7 +316,7 @@ def reading(a):
                     path.write_text(pictures.packet([s.resolve() for s in sheets], items, now.known_names()) if items else "Nothing is left to look at.\n", "utf-8")
                     say("%d pictures on %d sheets are in %s" % (len(items), len(sheets), path))
                     if looking.reached:
-                        say("The gate is reached: looking at one more would probably put fewer than %g pictures right." % a.worth)
+                        say(("The gate is reached until these are answered. Ask again after `pictures FILE`: what they say can open it. For now one more" if items else "The gate is reached: one more") + " would probably put fewer than %g pictures right." % a.worth)
                     return 0
                 saved, problems = looking.learn(lines, a.model or "claude")
                 path.write_text("These have been looked at. Use `pictures` for more.\n", "utf-8")
@@ -335,7 +345,7 @@ def reading(a):
                 if a.retry:
                     say("%d files that could not be made out before will be tried again." % now.retry())
                     now.close()
-                    now = reader.Reading(job, a.who or "claude")
+                    now = reader.Reading(job, a.who or "claude", a.inside)
                 ids = now.next(a.count, a.worth, a.check)
                 path = Path(a.work) / "to-read.txt"
                 unseen = 0
@@ -347,7 +357,7 @@ def reading(a):
                 path.write_text(now.packet(ids) if ids else "Nothing is left to read.\n", "utf-8")
                 say("%d files to read are in %s" % (len(ids), path))
                 if now.reached:
-                    say("The gate is reached: one more reading would probably put fewer than %g files right." % a.worth)
+                    say(("The gate is reached until these are answered. Ask again after `learn`: what they say can open it. For now one more" if ids else "The gate is reached: one more") + " would probably put fewer than %g files right." % a.worth)
             elif a.do == "learn":
                 saved, problems = now.learn(lines, a.model or "claude")
                 (Path(a.work) / "to-read.txt").write_text("These have been read. Use `next` for more.\n", "utf-8")
@@ -431,6 +441,17 @@ def main(argv=None):
             finally:
                 db.close()
             return 0
+        if a.kind and (a.do != "for-cloud" or not a.cloud):
+            raise work.Refused("--kind goes with for-cloud and --cloud yes or no.")
+        if a.cloud and not a.kind:
+            if a.do != "allow" or a.who or a.records or len(a.what) != 1:
+                raise work.Refused("--cloud goes with allow and one folder, and without --who.")
+            db = inventory.connect(a.work, write=True)
+            try:
+                say("Noted as %s for a cloud: %s. Make the maps again." % (a.cloud, ", ".join(offline.say(db, a.what[0], a.cloud))))
+            finally:
+                db.close()
+            return 0
         if a.do == "place":
             if len(a.what) != 2:
                 raise work.Refused("Name one drive as the maps do, and then here or elsewhere.")
@@ -441,21 +462,22 @@ def main(argv=None):
                 db.close()
             return 0
         if a.do == "plan":
-            if len(a.what) != 2:
-                raise work.Refused('Name one cloud drive as the maps do, and then the size of its plan, such as "2 TB".')
+            if len(a.what) not in (2, 3):
+                raise work.Refused('Name one cloud drive as the maps do, then the size of its plan, and then how much of it is in use in all, such as "2 TB" "310 GB".')
             db = inventory.connect(a.work, write=True)
             try:
-                say("Noted: %s has room for %s. Make the maps again." % (a.what[0], power.amount(power.plan(db, *a.what), "B")))
+                size, used = power.plan(db, *a.what)
+                say("Noted: %s has room for %s, %s. Make the maps again." % (a.what[0], power.room(size), "of which %s in use" % power.room(used) if used is not None else "and how much of it is in use is not known"))
             finally:
                 db.close()
             return 0
-        if a.do in ("survey", "check", "selection", "maps"):
+        if a.do in ("survey", "check", "selection", "for-cloud", "maps"):
             if a.timezone is not None:
                 work.zone(a.timezone)
                 db = inventory.connect(a.work, write=True)
                 work.settings(db, timezone=a.timezone)
                 db.close()
-            return mapping.run(a.do, a.work, a.facets, a.title, a.note, a.invented, a.after)
+            return mapping.run(a.do, a.work, a.facets, a.title, a.note, a.invented, a.after, None if a.do != "for-cloud" or not a.what or a.kind else sys.stdin.read().splitlines() if a.what[0] == "-" else Path(a.what[0]).read_text("utf-8").splitlines(), (a.kind, a.cloud, a.what) if a.kind else None)
         if a.do == "questions":
             db = inventory.connect(a.work)
             print(json.dumps(questions.questions(db, a.limit), ensure_ascii=False, indent=1))

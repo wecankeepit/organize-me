@@ -16,6 +16,15 @@ test("what the person adds or takes out changes only the selection", () => {
   assert.deepEqual([rows.spots[4], rows.states[4]], [7, 2]);
 });
 
+test("the person's words about clouds: the nearest folder counts, and copies have one answer", () => {
+  const where = { names: ["", "Disk", "School", "Slides", "Papers"], parent: [0, 0, 1, 2, 1], code: [2, 3, 4, 4, 1] };
+  const go = (words, sets = [0, 0, 0, 0, 0]) => [...Keeping.fromClouds(Uint8Array.from([3, 3, 1, 0, 0]), sets, where, new Map(words))];
+  assert.deepEqual(go([]), [3, 3, 1, 0, 0]);
+  assert.deepEqual(go([[2, "yes"]]), [0, 0, 1, 0, 0]);
+  assert.deepEqual(go([[2, "yes"], [3, "no"], [4, "no"]]), [0, 6, 6, 6, 0]);
+  assert.deepEqual(go([[2, "yes"], [4, "no"]], [7, 0, 0, 7, 0]), [6, 0, 6, 6, 0], "a no for one copy holds for all");
+});
+
 test("a box is gray only when nothing in it exists", () => {
   const t = Keeping.tally({ n: 4, ...base }, base.parents);
   assert.deepEqual(t.all[1], [2, 1, 0, 0, 0]);

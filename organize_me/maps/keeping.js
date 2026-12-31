@@ -7,6 +7,22 @@ const Keeping = (() => {
   const [ALONE, SAME_PLACE, AWAY_LIKELY, AWAY] = [0, 1, 2, 3]; // how safe an original is
   const BEST = [THERE, LIKELY, NEAR, PLANNED, IN_CASE]; // the copy that says most about a file comes first
   const NAMES = ["Originals", "Backup", "Curated selection"];
+  const [YES, NO, SAID] = ["yes", "no", 6];
+  /** Why no cloud is suggested for a file, by the numbers of offline.py. */
+  const PRIVATE = ["", "keys, passwords, cookies or the like", "messages or mail", "possible records about other people", "what you closed", "other people’s or an employer’s work", "what you keep out of clouds", "papers about identity, tax, money or insurance", "what may be private by its name"];
+
+  /**
+   * Why each file is kept from clouds, or 0, with the person's words about folders worked in, as offline.py does it: `reasons` and `sets` go by file, `where` is the facet of
+   * today's folders, and `words` has yes or no for some of them. The nearest word counts, and copies have one answer: no if any copy has a no.
+   */
+  function fromClouds(reasons, sets, where, words) {
+    if (!words.size) return reasons;
+    const said = [""];
+    for (let v = 1; v < where.names.length; v++) said[v] = words.get(v) ?? said[where.parent[v]] ?? "";
+    const ofSet = new Map();
+    for (let i = 0; i < sets.length; i++) if (sets[i] && said[where.code[i]] && ofSet.get(sets[i]) !== NO) ofSet.set(sets[i], said[where.code[i]]);
+    return reasons.map((why, i) => ({ [YES]: 0, [NO]: SAID })[sets[i] ? ofSet.get(sets[i]) : said[where.code[i]]] ?? why);
+  }
 
   /** The copies to draw, after what was added to the selection or taken out of it: `picks` has "in" or "out" for a file. `origin` gives the original of a copy. */
   function rowsOf(base, picks, added, curated, origin = (f) => f) {
@@ -28,7 +44,7 @@ const Keeping = (() => {
     return {
       n: at.length + more.length,
       files: Uint32Array.from([...at.map((i) => base.files[i]), ...more]),
-      spots: Uint32Array.from([...at.map((i) => base.spots[i]), ...more.map(() => added)]),
+      spots: Uint32Array.from([...at.map((i) => base.spots[i]), ...more.map((f) => (typeof added === "function" ? added(f) : added))]),
       states: Uint8Array.from([...at.map((i) => base.states[i]), ...more.map(() => PLANNED)]),
       safe: Uint8Array.from([...at.map((i) => base.safe[i]), ...more.map(() => 0)]),
     };
@@ -114,12 +130,16 @@ const Keeping = (() => {
     let chosen = null;
     let shown = new Map();
     let counts = null;
+    let reasons = null; // why no cloud is suggested for a file, before what the person says about folders
+    let hidden = null; // and with it
     let drawn = [];
 
     async function load() {
       const { names: spots, parents } = JSON.parse(await ctx.text("kept-tree"));
       const Codes = { Uint8Array, Uint16Array, Uint32Array }[info.array];
       base = { names: spots, parents, files: new Uint32Array(await ctx.unpack("kept-files")), spots: new Codes(await ctx.unpack("kept-spots")), states: new Uint8Array(await ctx.unpack("kept-states")) };
+      where = data.facet.where;
+      reasons = new Uint8Array(await ctx.unpack("private"));
       const top = parents.map(() => 0);
       for (let v = 1; v < parents.length; v++) top[v] = parents[v] ? top[parents[v]] : v;
       originals = new Map();
@@ -132,6 +152,11 @@ const Keeping = (() => {
       }
       try {
         for (const [d, place] of JSON.parse(localStorage.getItem(`${store} places`) ?? "[]")) if (movable.includes(d)) moved.set(d, place);
+      } catch {
+        kept = false;
+      }
+      try {
+        recallClouds(JSON.parse(localStorage.getItem(`${store} clouds`) ?? "[]"));
       } catch {
         kept = false;
       }
@@ -171,6 +196,38 @@ const Keeping = (() => {
     }
     const homes = () => [...moved].flatMap(([d, to]) => Object.keys(info.on).filter((r) => info.on[r] === d).map((r) => ({ root: about.aside.roots[r], place: to })));
 
+    // ---------- which folders a cloud may have ----------
+
+    const before = new Map(info.words); // by folder of today
+    const spoken = new Map(); // what this page changed; null takes back a word from before
+    const wordOf = (v) => (spoken.has(v) ? spoken.get(v) : (before.get(v) ?? null));
+    let where = null; // the folders of today
+    const folderOf = (v) => {
+      const [root, ...rest] = E.valuePath(where, v);
+      return { root: about.aside.roots[root], folder: rest.join("/") };
+    };
+    const clouds = () => [...spoken].map(([v, answer]) => ({ ...folderOf(v), answer }));
+    function recallClouds(old) {
+      if (!old.length) return;
+      const key = (p) => JSON.stringify([p.root, p.folder]);
+      const wanted = new Map(old.map((p) => [key(p), p.answer]));
+      for (let v = 1; v < where.names.length; v++) {
+        const answer = wanted.get(key(folderOf(v)));
+        if (answer !== undefined && (before.get(v) ?? null) !== answer) spoken.set(v, answer);
+      }
+    }
+    function allow(v, answer) {
+      answer === (before.get(v) ?? null) ? spoken.delete(v) : spoken.set(v, answer);
+      try {
+        localStorage.setItem(`${store} clouds`, JSON.stringify(clouds()));
+      } catch {
+        kept = false;
+      }
+      lay();
+      draw();
+    }
+    const isOpen = (d) => d === info.second || d === info.offline; // no drive yet
+
     /** The node with these names under another one; made if it isn't there. */
     function node(up, names) {
       for (const name of names) {
@@ -195,22 +252,34 @@ const Keeping = (() => {
       for (let i = 0; i < base.files.length; i++) if (top[base.spots[i]][0] === ORIGINALS) first.set(base.files[i], driveOf(base.spots[i]));
       if (!made.size) base.names.forEach((name, v) => v && made.set(`${base.parents[v]} ${name}`, v));
       const [spots, states] = [Uint32Array.from(base.spots), Uint8Array.from(base.states)];
-      const elsewhere = new Map(); // a suggested copy on a drive that turns out to be in the same place goes to a place that isn't there yet
+      // A suggested copy goes to another place when its drive turns out to be in the same place as the original, or when the person changed what a cloud may have.
+      const target = (f) => {
+        const [from, open] = [first.get(f), hidden[f] ? info.offline : info.second];
+        const to = (hidden[f] ? info.without : info.target)[from] ?? open;
+        return isOpen(to) || homeOf(to) !== homeOf(from) ? to : open;
+      };
+      const elsewhere = new Map();
+      const shelf = [info.added, info.addedDisk].map((v) => base.parents[v]);
+      const move = (spot, to, up, names) => {
+        const key = `${spot} ${to}`;
+        if (!elsewhere.has(key)) {
+          const rest = [];
+          for (let v = spot; v !== top[spot][1]; v = base.parents[v]) rest.unshift(base.names[v]);
+          elsewhere.set(key, node(up, [...names, ...rest.filter((n) => n !== info.waiting)]));
+        }
+        return elsewhere.get(key);
+      };
       const keep = [];
       for (let i = 0; i < spots.length; i++) {
         const [section, f] = [top[spots[i]][0], origin(base.files[i])];
         if (section === BACKUP && states[i] >= PLANNED) {
           if (found.safe[f] >= AWAY_LIKELY) continue;
           states[i] = PLANNED;
-          const [d, from] = [driveOf(spots[i]), first.get(f)];
-          if (d !== info.second && homeOf(d) === homeOf(from)) {
-            if (!elsewhere.has(spots[i])) {
-              const names = [];
-              for (let v = spots[i]; v !== top[spots[i]][1]; v = base.parents[v]) names.unshift(base.names[v]);
-              elsewhere.set(spots[i], node(BACKUP, [info.second, ...names.filter((n) => n !== info.waiting)]));
-            }
-            spots[i] = elsewhere.get(spots[i]);
-          }
+          const to = target(f);
+          if (to !== driveOf(spots[i])) spots[i] = move(spots[i], to, BACKUP, isOpen(to) ? [to] : [to, info.waiting]);
+        } else if (section === CURATED && states[i] === PLANNED) {
+          const to = shelf[hidden[f] ? 1 : 0];
+          if (to !== top[spots[i]][1]) spots[i] = move(spots[i], to, to, []);
         } else if (section === BACKUP && found.near[i]) states[i] = NEAR;
         keep.push(i);
       }
@@ -219,10 +288,11 @@ const Keeping = (() => {
     }
 
     function lay() {
+      hidden = fromClouds(reasons, data.sets, where, new Map([...before, ...spoken].filter(([, a]) => a)));
       const now = placed();
       facet = E.prepareFacet({ id: "spot", names: base.names, parent: base.parents, code: null });
       topics.clear();
-      rows = rowsOf(now, new Map([...built, ...picks].filter(([, a]) => a)), info.added, CURATED, origin);
+      rows = rowsOf(now, new Map([...built, ...picks].filter(([, a]) => a)), (f) => (hidden[f] ? info.addedDisk : info.added), CURATED, origin);
       const of = (column, Kind) => Kind.from(rows.files, (f) => column[f]);
       facet.code = rows.spots;
       whole = { n: rows.n, size: of(data.size, Float64Array), day: of(data.day, Int32Array), whose: of(data.whose, Uint8Array), copies: new Uint16Array(rows.n), sets: new Uint8Array(rows.n), rank: new Uint8Array(rows.n), once: false, facet: { spot: facet } };
@@ -276,7 +346,7 @@ const Keeping = (() => {
     // ---------- numbers ----------
 
     function figures(every) {
-      const out = { files: 0, bytes: 0, sure: 0, likely: 0, near: 0, alone: 0, aloneBytes: 0, missing: 0, room: 0, chosen: 0, chosenBytes: 0, planned: 0 };
+      const out = { files: 0, bytes: 0, sure: 0, likely: 0, near: 0, alone: 0, aloneBytes: 0, missing: 0, room: 0, chosen: 0, chosenBytes: 0, planned: 0, hidden: PRIVATE.map(() => 0) };
       const up = (v) => {
         while (facet.parent[v]) v = facet.parent[v];
         return v;
@@ -292,6 +362,7 @@ const Keeping = (() => {
           if (rows.safe[i] === ALONE) out.aloneBytes += b;
           if (rows.safe[i] < AWAY_LIKELY) {
             out.missing++;
+            out.hidden[hidden[rows.files[i]]]++;
             out.room += b;
           }
         } else if (top === CURATED) {
@@ -308,13 +379,13 @@ const Keeping = (() => {
       const on = drivesIn(ORIGINALS);
       const have = f.sure + f.likely;
       const lone = drivesIn(BACKUP);
-      const to = list(lone.filter((d) => d !== info.second));
+      const to = list(lone.filter((d) => !isOpen(d)));
       const gray = `Gray boxes are only suggested${to ? "" : ", in a place that isn’t listed here yet"}.`;
       const real = f.chosen - f.planned;
       return [
         [`${files(f.files)}, ${bytes(f.bytes)}`, `on ${list(on)}`],
         [f.missing ? (have ? `${nf.format(have)} of ${nf.format(f.files)} are in another place` : "Nothing is in another place yet") : "Every file is in another place", f.files ? `${f.near ? `${nf.format(f.near)} are only on a second drive in the same place. ` : ""}${to ? `On ${to}. ` : ""}${f.missing ? gray : ""}` : ""],
-        [`${files(f.chosen)}, ${bytes(f.chosenBytes)}`, real ? `${nf.format(real)} there${f.planned ? `, ${nf.format(f.planned)} suggested` : ""}, on ${list(drivesIn(CURATED))}` : `Only suggested, on ${info.home === info.second ? "a drive in another place" : info.home}`],
+        [`${files(f.chosen)}, ${bytes(f.chosenBytes)}`, real ? `${nf.format(real)} there${f.planned ? `, ${nf.format(f.planned)} suggested` : ""}, on ${list(drivesIn(CURATED))}` : `Only suggested, on ${list(drivesIn(CURATED).map((d) => (isOpen(d) ? "a drive in another place" : d))) || info.home}`],
       ];
     }
 
@@ -340,21 +411,21 @@ const Keeping = (() => {
           return part;
         }));
         bar.style.width = `${(r.total / most) * 100}%`;
-        return el("li", {}, el("div", {}, el("b", {}, r.name), ` ${bytes(r.free)} free of ${bytes(r.total)}. `, r.coming ? (fits ? `The suggested copies need ${bytes(r.coming)}, so they fit.` : `The suggested copies need ${bytes(r.coming)}, which is more than is free.`) : ""), bar);
+        return el("li", {}, el("div", {}, el("b", {}, r.name), ` ${bytes(r.free, r)} free of ${bytes(r.total, r)}. `, r.coming ? (fits ? `The suggested copies need ${bytes(r.coming, r)}, so they fit.` : `The suggested copies need ${bytes(r.coming, r)}, which is more than is free.`) : ""), bar);
       };
-      const second = () => {
-        if (!targets().includes(info.second)) return "";
+      const second = (name) => {
+        if (!targets().includes(name)) return "";
         let need = 0;
-        for (let i = 0; i < rows.n; i++) if (rows.states[i] === PLANNED && driveOf(rows.spots[i], true) === info.second) need += whole.size[i];
+        for (let i = 0; i < rows.n; i++) if (rows.states[i] === PLANNED && driveOf(rows.spots[i], true) === name) need += whole.size[i];
         const bar = el("div", { class: "bar-of planned", "aria-hidden": "true" });
         bar.style.width = `${Math.min(100, (need / most) * 100)}%`;
-        return el("li", {}, el("div", {}, el("b", {}, info.second), ` isn’t listed here yet. It would need at least ${bytes(need)} free.`), bar);
+        return el("li", {}, el("div", {}, el("b", {}, name), ` isn’t listed here yet. It would need at least ${bytes(need)} free.`), bar);
       };
       const days = [...new Set(info.rooms.map((r) => r.day))].sort();
       const at = $(".rooms");
       at.hidden = !!zoom || !all.length || !ctx.whole();
-      if (!at.hidden) at.replaceChildren(el("h2", {}, "Room on your drives"), el("ul", {}, ...all.sort((a, b) => b.total - a.total).map(row), second()),
-        el("p", { class: "soft" }, `Blue is your files on this map, dashed is room for suggested copies, white is free, and the rest is everything else in use. Measured on ${days.map(ctx.dayName).join(" and ")}.`));
+      if (!at.hidden) at.replaceChildren(el("h2", {}, "Room on your drives"), el("ul", {}, ...all.sort((a, b) => b.total - a.total).map(row), second(info.second), second(info.offline)),
+        el("p", { class: "soft" }, `Blue is your files on this map, dashed is room for suggested copies, white is free, and the rest is everything else in use. ${days.length > 1 ? "Between" : "On"} ${[...new Set([days[0], days.at(-1)])].map(ctx.dayName).join(" and ")}.`));
     }
 
     // ---------- the card in the gallery ----------
@@ -513,7 +584,7 @@ const Keeping = (() => {
     const selection = () => [...picks].map(([i, answer]) => ({ ...placeOf(i), answer }));
     function saving(said) {
       const bar = $(".saving");
-      bar.hidden = !picks.size && !moved.size;
+      bar.hidden = !picks.size && !moved.size && !spoken.size;
       if (bar.hidden) return;
       bar.replaceChildren(el("span", {}, said || `${kept ? "Your choices are kept in this browser." : "This browser doesn’t keep your choices, so save them before you close the page."} Save them for Claude, so that new maps have them too.`),
         el("button", { class: "go", onclick: () => saving(ctx.save()) }, "Save for Claude"));
@@ -562,6 +633,55 @@ const Keeping = (() => {
       const some = f.alone && info.rooms.filter((r) => r.name !== most && homeOf(r.name) === "here" && r.free > f.aloneBytes * 1.05).map((r) => r.name);
       return some?.length ? ` Until you have one, a copy on ${some[0]} at least helps when a drive breaks. It has room for that.` : f.alone ? " Until you have one, a second drive here at least helps when the first one breaks." : "";
     }
+    /** The suggested copies that would go to a cloud, or to a place that can become one: how many files, and how many of them lie in a folder that nobody has looked at. A yes from the person counts as a look. */
+    const seen = new Set(info.seen);
+    function unseen() {
+      const yes = [false];
+      for (let v = 1; v < where.names.length; v++) yes[v] = wordOf(v) ? wordOf(v) === YES : yes[where.parent[v]];
+      const [all, open, to] = [new Set(), new Set(), new Set()];
+      for (let i = 0; i < rows.n; i++) {
+        if (rows.states[i] !== PLANNED) continue;
+        const d = base.names[ups(rows.spots[i])[1]];
+        if (d !== info.second && !info.clouds.includes(d)) continue;
+        const f = origin(rows.files[i]);
+        all.add(f);
+        if (!info.clouds.includes(d)) to.add(f);
+        if (!seen.has(where.code[f]) && !yes[where.code[f]]) open.add(f);
+      }
+      return { all: all.size, open: open.size, sure: all.size - to.size };
+    }
+    const off = (f) => f.hidden.reduce((a, b, k) => (k ? a + b : 0), 0);
+    /** How many files of each kind stay out of clouds, in words. */
+    const kinds = (some) => list(some.map((n, k) => (k && n ? `${PRIVATE[k]} (${nf.format(n)})` : "")).filter(Boolean));
+    /** What a cloud may have of the files in a box, and the buttons to change it for their folder. A whole drive has none: that is too much for one click. */
+    function cloudOf(some) {
+      const own = [...new Set(some.map((i) => origin(rows.files[i])))];
+      const why = PRIVATE.map(() => 0);
+      for (const f of own) why[hidden[f]]++;
+      const mask = new Uint8Array(data.n);
+      for (const f of own) mask[f] = 1;
+      const v = E.sharedValue(where, mask);
+      const n = own.length - why[0];
+      const says = n ? el("p", {}, `No cloud is suggested for ${n === own.length ? (n === 1 ? "it" : "them") : `${nf.format(n)} of them`}: ${kinds(why)}.`) : null;
+      if (v <= 0 || !where.parent[v]) return [says, n ? el("p", { class: "soft" }, "To allow a cloud, choose a single folder.") : null];
+      const inside = [0, 0];
+      const under = (x) => {
+        while (x && x !== v) x = where.parent[x];
+        return x === v;
+      };
+      const known = new Map();
+      for (const f of originals.values()) {
+        const c = where.code[f];
+        if (!known.has(c)) known.set(c, under(c));
+        if (known.get(c)) inside[hidden[f] ? 1 : 0]++;
+      }
+      const button = (answer, words, hint) => el("button", { title: hint, onclick: () => allow(v, answer) }, words);
+      const name = `“${where.names[v]}”`;
+      return [says, el("div", { class: "actions" },
+        wordOf(v) ? button(null, `Take back what you said about clouds for ${name}`, "organize-me then decides again by what it knows") : null,
+        inside[1] && wordOf(v) !== NO ? button(YES, `Allow a cloud for ${name} (${files(inside[1])})`, "Holds for everything in this folder, also for what is found there later") : null,
+        inside[0] && wordOf(v) !== YES ? button(NO, `Keep ${name} out of clouds`, "Holds for everything in this folder, also for what is found there later") : null)];
+    }
     function summary() {
       const f = figures(ctx.every());
       const out = [el("h2", {}, "Is every file in two places?"), el("p", { class: "soft" }, "This is about files that you couldn’t simply download again. The others need no backup.")];
@@ -570,6 +690,11 @@ const Keeping = (() => {
         if (f.near) out.push(el("p", {}, `${nf.format(f.near)} ${f.near === 1 ? "file has its" : "files have their"} second copy in the same place. That helps when a drive breaks, but a fire or a theft would take both.`));
         out.push(el("p", {}, `A copy of all these in another place takes ${bytes(f.room)}.${fits()}`));
         if (targets().includes(info.second)) out.push(el("p", {}, moved.size && movable.some((d) => homeOf(d) !== "here") ? "Save your choice for Claude. New maps then show whether these copies fit on a drive that you have elsewhere." : `Another place can be a cloud drive, or a disk that you keep at work or with family.${meanwhile(f)}`));
+        const look = unseen();
+        if (look.open) out.push(el("section", { class: "warning" }, el("h3", {}, "Not looked over for a cloud"), el("p", {}, `Private papers may be among the ${files(look.all)} ${look.sure ? "suggested for a cloud" : "that would go to a cloud, if you choose one as the other place"}. Nobody has read the names of all their folders yet. Before you copy anything there, ask Claude to look them over.`)));
+        else if (look.all) out.push(el("p", { class: "soft" }, `The names of all folders ${look.sure ? "suggested for a cloud" : "that could go to a cloud"} were looked over. A private paper without a telling name can still be among them.`));
+        if (off(f)) out.push(el("section", {}, el("h3", {}, "Not in a cloud"), el("p", {}, `${nf.format(off(f))} ${off(f) === 1 ? "file needs its" : "files need their"} missing copy on a drive that you keep in another place, such as a disk at work or with family. No cloud is suggested for ${off(f) === 1 ? "it" : "them"}: ${kinds(f.hidden)}.`),
+          el("p", { class: "soft" }, "You decide: click a folder to allow a cloud for it, or to keep another one out.")));
       } else if (f.files) out.push(el("p", {}, "Yes, as far as the listed folders show."));
       if (f.likely) out.push(el("p", {}, `For ${files(f.likely)}, the copy in another place was found by name and size only. That is likely, not proven.`));
       if (movable.length > 1) {
@@ -583,8 +708,9 @@ const Keeping = (() => {
       if (info.spare) notes.push(`${nf.format(info.spare)} more ${info.spare === 1 ? "copy lies" : "copies lie"} on a drive that has the file already. They don’t help if that drive breaks, so they are not drawn.`);
       for (const [a, b] of info.unsure) notes.push(`organize-me can’t tell whether ${a} and ${b} are one disk, so it counts them as one.`);
       if (f.missing) {
-        const unknown = targets().filter((d) => d !== info.second && !info.rooms.some((r) => r.name === d));
+        const unknown = targets().filter((d) => !isOpen(d) && !info.rooms.some((r) => r.name === d));
         if (unknown.length) notes.push(`How much room is left on ${list(unknown)} isn’t known here.`);
+        if (info.clouds.length || targets().includes(info.second)) notes.push("What stays out of clouds goes by names, folders and what was read. A file that nobody has read can hold such things too.");
       }
       if (info.full.length) notes.push(`The missing copies need more room than is free on ${list(info.full)}, so another drive is suggested for them.`);
       out.push(el("section", {}, el("h3", {}, "The curated selection"), el("p", {}, "Finished work with a lot behind it, and what was published, praised or set apart. Click a file to see why it was picked, then keep it or take it out. You can add any file or folder from the originals.")));
@@ -627,6 +753,7 @@ const Keeping = (() => {
       parts.push(el("div", { class: "actions" }, canOpen(g) ? el("button", { class: "go", onclick: () => open(g) }, "Look inside") : null,
         top === ORIGINALS && out.length ? el("button", { onclick: () => pick(out, "in") }, `Add ${out.length === 1 ? "it" : nf.format(out.length)} to the selection`) : null,
         top !== BACKUP && back.length ? el("button", { onclick: () => pick(back, "out") }, `Take ${back.length === 1 ? "it" : nf.format(back.length)} out of the selection`) : null));
+      if (top !== CURATED && some.some((i) => rows.states[i] === PLANNED || (top === ORIGINALS && rows.safe[i] < AWAY_LIKELY))) parts.push(...cloudOf(some).filter(Boolean));
       const isThere = some.filter((i) => rows.states[i] !== PLANNED);
       const wished = some.filter((i) => rows.states[i] === PLANNED);
       if (isThere.length) parts.push(el("section", {}, el("h3", {}, "Where they are now"), ctx.folderList(E.foldersOf(data, maskOf(isThere)))));
@@ -671,9 +798,12 @@ const Keeping = (() => {
     }
 
     return {
-      load, card, draw, selection, homes, examples,
+      load, card, draw, selection, homes, clouds, examples,
+      /** Whether no cloud may be suggested for a file. */
+      hidden: (f) => hidden[f] > 0,
+      unseen,
       /** The copies as they lie now, with the person's own choices, for handover.js. */
-      copies: () => ({ rows, names: base.names, parents: base.parents, planned: PLANNED, waiting: info.waiting, second: info.second }),
+      copies: () => ({ rows, names: base.names, parents: base.parents, planned: PLANNED, waiting: info.waiting, second: info.second, offline: info.offline }),
       resize: () => place(),
       /** The colours and who made a file can change while the page is open. */
       changed: () => lay(),
@@ -683,6 +813,6 @@ const Keeping = (() => {
     };
   }
 
-  return { rowsOf, roomsOf, safety, tally, squash, kindOf, start };
+  return { fromClouds, rowsOf, roomsOf, safety, tally, squash, kindOf, start };
 })();
 if (typeof module !== "undefined") module.exports = Keeping;

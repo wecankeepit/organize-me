@@ -493,6 +493,7 @@ class Describing:
         self.series = series(self._in_line(types), self.projects.inside, {f["dir_id"]: f["folder"] for f in self.files.values()})
         self._sizes = None
         self.place = {id: (key, n, len(ids)) for key, ids in self.series.items() for n, id in enumerate(ids, 1)}
+        self.here = self.files.keys() if reading.inside is None else self.files.keys() & reading.inside        # those that the steps take
 
     def _in_line(self, types):
         """The files as series() wants them. The day is found as the maps and the suggested names find it, so that a name and its description agree."""
@@ -541,7 +542,7 @@ class Describing:
         """The files that code should open, in the order they lie on the drive. Pictures and data in a series need no opening."""
         done = {r[0] for r in self.db.execute("SELECT file_id FROM outlines")}
         order = sorted((f["dir_id"], id) for id, f in self.files.items()
-                       if id not in done and id not in self.read and id not in self.place and f["kind"] not in SILENT and f["kind"] in SPEAKING + ("archive", "design", "data", "other", "code") and not generated(f["name"], f["kind"]))
+                       if id in self.here and id not in done and id not in self.read and id not in self.place and f["kind"] not in SILENT and f["kind"] in SPEAKING + ("archive", "design", "data", "other", "code") and not generated(f["name"], f["kind"]))
         return [id for _, id in order]
 
     def open(self, count, trial=False):
@@ -679,7 +680,7 @@ class Describing:
             ids = [r[0] for r in self.db.execute("SELECT o.file_id FROM outlines o JOIN readings r ON r.file_id = o.file_id WHERE o.need = 'trial' AND r.reader != 'code' AND length(o.text) >= 80 ORDER BY o.file_id")]
             ids = contents.spread(ids, trial)
         else:
-            ids = [r[0] for r in self.db.execute("SELECT file_id FROM outlines WHERE need = 'model' ORDER BY file_id") if r[0] in self.files][:count]
+            ids = [r[0] for r in self.db.execute("SELECT file_id FROM outlines WHERE need = 'model' ORDER BY file_id") if r[0] in self.here][:count]
         known = {r["file_id"]: json.loads(r["facts"]) for r in self.db.execute("SELECT file_id, facts FROM known")}
         out = [json.dumps({"instructions": INSTRUCTIONS + self._examples(ids), "trial": bool(trial)}, ensure_ascii=False)]
         for id in ids:
@@ -770,7 +771,7 @@ class Describing:
     # -- Claude
     def queue(self):
         """The files that wait for Claude, in the order in which they go out."""
-        return [r[0] for r in self.db.execute("SELECT file_id FROM outlines WHERE need IN ('claude', 'model') ORDER BY need = 'model', file_id") if r[0] in self.files and r[0] in self.reading.number]
+        return [r[0] for r in self.db.execute("SELECT file_id FROM outlines WHERE need IN ('claude', 'model') ORDER BY need = 'model', file_id") if r[0] in self.here and r[0] in self.reading.number]
 
     def hand_over(self, count):
         """
@@ -790,7 +791,7 @@ class Describing:
         said = {r[0] for r in self.db.execute("SELECT series FROM series_said WHERE facts IS NOT NULL")}
         out = []
         for key, ids in self.series.items():
-            if "#" not in key and len(ids) > 1 and key not in said and not any(known.get(i, {}).get("event") for i in ids):
+            if "#" not in key and len(ids) > 1 and key not in said and not any(known.get(i, {}).get("event") for i in ids) and not self.here.isdisjoint(ids):
                 out.append((key, ids))
         return sorted(out, key=lambda x: (-len(x[1]), x[0]))[:count]
 
@@ -875,7 +876,8 @@ class Describing:
         out = Counter()
         needs = {r["file_id"]: (r["need"], r["by"]) for r in self.db.execute("SELECT file_id, need, by FROM outlines")}
         waiting = set(self.waiting())
-        for id, f in self.files.items():
+        for id in self.here:
+            f = self.files[id]
             if id in self.read:
                 out["read"] += 1
             elif id in self.place:
@@ -902,7 +904,7 @@ class Describing:
         photo_series = sum("#" not in k for k in self.series)
         to_open = c["open"] + c["open named"]
         off = [] if self.job.settings["series_names"] != "no" else ["  Names from a series are turned off, so those files keep the name they have for now. `describe --series-names yes` turns them on."]
-        return ["%s files are the person's own, copies counted once, and may be opened." % n(len(self.files)),
+        return ["%s files are the person's own, copies counted once, and may be opened%s." % (n(len(self.here)), "" if self.reading.inside is None else ", in %s" % (self.reading.folder or "everything")),
                 "  %s were read or seen by a model and have a title." % n(c["read"]),
                 "  %s photos and films get theirs from their place in %s series, and %s numbered files from theirs. Nothing is opened for that." % (n(c["photos"]), n(photo_series), n(c["numbered"])),
                 *off,

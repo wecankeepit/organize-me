@@ -25,7 +25,7 @@ test("the sums for the panel", () => {
 });
 
 test("a drive in a better format is as large as before", () => {
-  const [a, b] = Speed.reformatted([{ name: "BIG", total: 100, free: 40, lost: 20, other: 10, better: { options: [{ to: "APFS", lost: 2, room: 18 }] } }, { name: "Mac", total: 9 }]);
+  const [a, b] = Speed.reformatted([{ name: "BIG", total: 100, free: 40, lost: 20, other: 10, better: { options: [{ to: "APFS", as: "APFS", lost: 2, room: 18 }] } }, { name: "Mac", total: 9 }]);
   assert.deepEqual([a.free, a.lost, a.won, a.total, a.then], [40, 2, 18, 100, "APFS"]);
   assert.equal(b.then, undefined);
 });

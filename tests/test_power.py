@@ -10,7 +10,7 @@ sys.path[:0] = [str(REPO), str(REPO / "examples" / "invented"), str(REPO / "test
 import tidy  # noqa: E402,F401
 from test_aside import quietly  # noqa: E402
 import owned  # noqa: E402
-from organize_me import inventory, listed, power  # noqa: E402
+from organize_me import inventory, listed, power, several  # noqa: E402
 from organize_me.work import Refused  # noqa: E402
 
 
@@ -136,9 +136,58 @@ class Total(unittest.TestCase):
     def test_the_plan_in_the_persons_words(self):
         self.assertEqual(quietly("plan", "google drive", "2 TB", "--work", self.work)[0], 0)
         self.assertEqual(self.sums()["rented"], "2.0 TB")
+        self.assertEqual(self.db.execute("SELECT bytes, used FROM plans").fetchone()[:], (2 << 40, None))
         for name, size in (("Google Drive", "much"), ("Dropbox", "2 TB")):
             with self.assertRaises(Refused):
                 power.plan(self.db, name, size)
+
+    def cloud(self):
+        from organize_me import space
+        [one] = [d for d in space.drives(self.db, several.shown_as(self.db)) if d["name"] == "Google Drive"]
+        space.add_plans(self.db, [one])
+        return one
+
+    def test_a_cloud_drive_is_as_large_as_its_plan(self):
+        GB = 1 << 30
+        one, mine = self.cloud(), power.space.own(self.db, self.cloud()["ids"])
+        self.assertGreater(mine, 0)
+        self.assertEqual((one["total"], one["free"], one["other"], one["own"]), (100 * GB, 62 * GB, 38 * GB - mine, mine))
+        self.assertEqual(one["free"] + one["other"] + one["own"] + one["lost"], one["total"])
+        power.plan(self.db, "Google Drive", "100 GB")
+        one = self.cloud()
+        self.assertNotIn("free", one)
+        self.assertEqual((one["unclear"], one["other"]), (100 * GB - mine, 0))
+        power.plan(self.db, "Google Drive", "100 GB", "1 MB")           # said before the newest files came
+        self.assertEqual((self.cloud()["free"], self.cloud()["other"]), (100 * GB - mine, 0))
+        power.plan(self.db, "Google Drive", "15 GB", "17 GB")           # more than the plan holds
+        self.assertEqual((self.cloud()["free"], self.cloud()["other"]), (0, 17 * GB - mine))
+        self.db.execute("DELETE FROM plans")
+        self.assertNotIn("total", self.cloud())
+
+    def test_what_others_shared_takes_no_room(self):
+        before = self.cloud()
+        root = before["ids"][0]
+        top = self.db.execute("SELECT id FROM dirs WHERE root_id = ? AND parent_id IS NULL", (root,)).fetchone()[0]
+        for name in ("Shared with me", "Shared drives"):
+            folder = self.db.execute("INSERT INTO dirs (root_id, parent_id, name, path, depth, state) VALUES (?, ?, ?, ?, 1, 'done')", (root, top, name, name)).lastrowid
+            self.db.execute("INSERT INTO files (dir_id, name, ext, kind, size, cloud) VALUES (?, 'film.mp4', 'mp4', 'video', 5000000000, 2)", (folder,))
+        self.assertEqual(self.cloud(), before)
+
+    def test_missing_copies_go_to_a_cloud_with_room(self):
+        from organize_me import keeping
+        missing, listed_there = {"Mac": [5000]}, {"Google Drive": 100}
+        go = lambda rooms: keeping._targets(["Google Drive", "Mac"], missing, listed_there, keeping._left(rooms), {"Google Drive"})[0]["Mac"]  # noqa: E731
+        self.assertEqual([go({}), go({"Google Drive": [{"free": 9000, "block": 1}]}), go({"Google Drive": [{"free": 90, "block": 1}]})], [keeping.SECOND, "Google Drive", keeping.SECOND])
+
+    def test_a_plan_noted_by_the_first_version(self):
+        self.db.execute("DROP TABLE plans")
+        self.db.execute("CREATE TABLE plans (root_id INTEGER PRIMARY KEY, bytes INTEGER NOT NULL)")
+        self.db.execute("INSERT INTO plans SELECT root_id, 15000000000 FROM joined WHERE source LIKE 'cloud:%'")
+        self.db.commit()
+        db = inventory.connect(self.work, write=True)
+        self.assertEqual(db.execute("SELECT bytes, used, said FROM plans").fetchone()[:], (15 << 30, None, None))
+        db.close()
+        self.assertEqual(self.sums()["rented"], "15 GB")
 
     def test_a_computer_that_says_nothing_keeps_what_is_known(self):
         self.db.execute("INSERT INTO roots (path, label, computer, started, finished) VALUES (?, 'x', 'here', 1, 1)", (tempfile.mkdtemp(),))

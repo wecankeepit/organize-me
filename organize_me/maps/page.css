@@ -150,7 +150,7 @@ h1 { font-size: 25px; line-height: 1.15; letter-spacing: -.015em; text-wrap: bal
 
 #map .drive { border: 1px solid var(--ink); }
 #map .free, .rooms .free { background-color: var(--page) !important; border: 1px solid var(--line); }
-#map .other, #map .lost, .rooms .other { background-image: repeating-linear-gradient(45deg, transparent 0 8px, color-mix(in srgb, var(--ink) 9%, transparent) 8px 9px); }
+#map .other, #map .lost, #map .unclear, .rooms .other { background-image: repeating-linear-gradient(45deg, transparent 0 8px, color-mix(in srgb, var(--ink) 9%, transparent) 8px 9px); }
 
 .rooms { display: grid; gap: 6px; }
 .rooms h2 { font-size: 16px; }
@@ -297,6 +297,23 @@ h1 { font-size: 25px; line-height: 1.15; letter-spacing: -.015em; text-wrap: bal
 .actions { display: flex; flex-wrap: wrap; gap: 6px; }
 #tip { position: fixed; z-index: 9; pointer-events: none; max-width: 340px; background: var(--ink); color: var(--page); border-radius: 5px; padding: 7px 10px; font-size: 13px; line-height: 1.35; overflow-wrap: anywhere; }
 #tip b { display: block; }
+
+/* Deep inside the folders. */
+.card.deep canvas { height: 190px; margin-top: 6px; }
+.card.deep .fit { overflow-wrap: anywhere; margin-top: 0; }
+.card.deep h3 + .fit { margin-top: 3px; }
+.notyet { border-top: 1px solid var(--line); padding-top: 16px; max-width: 82ch; }
+.notyet h3 { font-size: 17px; }
+.notyet ul { margin: 8px 0 0; padding-left: 20px; }
+.notyet small { display: block; color: var(--soft); overflow-wrap: anywhere; }
+.telling.inside h3 { font-size: 15px; margin-bottom: 6px; }
+.telling.inside .soft { overflow-wrap: anywhere; }
+.ways { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.ways button[aria-pressed=true] { background: var(--ink); color: var(--page); border-color: var(--ink); }
+#future .picks { list-style: none; margin: 0 0 8px; padding: 0; }
+#future .picks li { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding: 9px 0; border-top: 1px solid var(--line); }
+#future .picks li span { flex: 1 1 300px; overflow-wrap: anywhere; }
+#future .picks small { color: var(--soft); }
 
 @media (max-width: 1040px) {
   .card { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }

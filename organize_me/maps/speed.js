@@ -70,7 +70,7 @@ const Speed = (() => {
   /** The drives as they would be in the first format suggested for each. */
   const reformatted = (drives) => drives.map((d) => {
     const o = d.better?.options[0];
-    return o ? { ...d, lost: Math.min(o.lost, d.lost + d.free), won: o.room, free: Math.max(0, d.free + d.lost - o.lost - o.room), total: d.total, then: o.to } : { ...d };
+    return o ? { ...d, lost: Math.min(o.lost, d.lost + d.free), won: o.room, free: Math.max(0, d.free + d.lost - o.lost - o.room), total: d.total, then: o.as } : { ...d };
   });
 
   // ---------- on the page ----------
@@ -80,7 +80,7 @@ const Speed = (() => {
     const names = says ? Object.keys(says.fits) : [];
     const drivesOf = (name) => says?.tiers.find((t) => t.name === name)?.drives ?? [];
 
-    /** Drives of unknown speed may be of any, so nobody is told then that they have none. */
+    /** Drives of unknown speed may be of any, and only drives with a listed folder are known, so nobody is told that they have none. */
     const unknown = drivesOf("Speed not known").length > 0;
 
     /** The lines under everything: for each speed the drives that have it and what belongs there. */
@@ -89,7 +89,7 @@ const Speed = (() => {
         const name = data.facet.pace.names[t.v];
         const some = drivesOf(name);
         const line = (text, n) => (n > 0 ? el("li", {}, el("span", {}, text), el("small", {}, bytes(n))) : null);
-        return el("section", {}, el("h3", {}, some.length ? name : `${name}: ${unknown ? "none known" : "you have none"}`),
+        return el("section", {}, el("h3", {}, some.length ? name : `${name}: ${unknown ? "none known" : "none on these maps"}`),
           el("ul", {}, ...some.map((d) => el("li", {}, el("span", {}, d.name), d.total ? el("small", {}, `${bytes(d.free)} free of ${bytes(d.total)}`) : null))),
           ...some.filter((d) => d.says).map((d) => el("p", { class: "soft" }, some.length > 1 ? `${d.name} – ${d.says}` : d.says)),
           el("ul", {}, line("Belongs here", t.bytes), line("Of that, on slower storage today", t.states[WAITS]), line("On faster storage today, and fine there while it has room", t.states[SPARE])));
@@ -99,9 +99,14 @@ const Speed = (() => {
       const some = drivesOf("Speed not known");
       return some.length ? el("p", {}, `${some.map((d) => d.name).join(", ")} – the computer doesn’t say what kind of drive ${some.length > 1 ? "these are" : "this is"}. Tell Claude whether ${some.length > 1 ? "each" : "it"} is an SSD or a spinning hard disk.`) : null;
     }
+    function missing() {
+      const { away } = says;
+      if (!away?.length && names.length && says.tiers.slice(0, TIERS).every((t) => t.drives.length)) return null;
+      return el("p", {}, `Only drives with a listed folder are counted here.${away?.length ? ` The drive inside ${away.join(", ")} isn’t on these maps yet.` : ""}`);
+    }
     /** What the panel says of a box, or of everything. */
     function panel(g, rows, whole, state) {
-      const out = whole ? [open(), ...overview(rows)].filter(Boolean) : [];
+      const out = whole ? [open(), missing(), ...overview(rows)].filter(Boolean) : [];
       if (state != null) out.push(el("section", {}, el("h3", {}, names[state]), el("p", {}, says.fits[names[state]])));
       const why = reasons(data, rows).slice(0, 6);
       if (why.length) out.push(el("section", {}, el("h3", {}, "Why this speed"), el("dl", { class: "sure" }, ...why.flatMap((r) => [el("dt", {}, `${r.name}: ${files(r.files)}, ${bytes(r.bytes)}`), el("dd", {}, says.reasons[r.name] ?? "")]))));
@@ -115,7 +120,7 @@ const Speed = (() => {
     const here = (name) => HERE[name] ?? `Now on ${name.toLowerCase()}`;
 
     /** The drives that would gain, under everything on the map of better formats. */
-    const gains = () => about.drives.filter((d) => d.better).map((d) => el("section", {}, el("h3", {}, d.name), el("p", { class: "soft" }, `Today ${d.better.now}. Better: ${d.better.options[0].then}.`), el("ul", {}, ...d.better.options[0].gains.map((x) => el("li", {}, el("span", {}, x)))), el("p", {}, d.better.room)));
+    const gains = () => about.drives.filter((d) => d.better).map((d) => el("section", {}, el("h3", {}, d.name), el("p", { class: "soft" }, `Today ${d.better.now}. Better: ${d.better.options[0].then}.${d.better.options.length > 1 ? ` Click the drive to see ${d.better.options.length > 2 ? "other choices" : "another choice"}.` : ""}`), el("ul", {}, ...d.better.options[0].gains.map((x) => el("li", {}, el("span", {}, x)))), el("p", {}, d.better.options[0].computers), el("p", {}, d.better.room)));
 
     /** What a drive's format means, and what another one would bring. */
     function format(d) {
@@ -125,7 +130,7 @@ const Speed = (() => {
       if (d.better) {
         const [first, ...rest] = d.better.options;
         const option = (o, title) => [el("h3", {}, title), el("ul", {}, ...o.gains.map((x) => el("li", {}, el("span", {}, x)))), el("p", {}, o.computers)];
-        out.push(el("section", { class: "better" }, ...option(first, `Better as ${first.then}`), ...rest.flatMap((o) => option(o, `Or, for fewer computers, as ${o.then}`)),
+        out.push(el("section", { class: "better" }, ...option(first, `Better as ${first.then}`), ...rest.flatMap((o) => option(o, `Or, for ${o.for}, as ${o.then}`)),
           el("p", {}, el("b", {}, "Formatting erases the drive. "), `Everything on it, also what isn’t listed here, needs a checked copy elsewhere first. ${d.better.room}`), el("p", { class: "soft" }, `${d.better.unsure} organize-me only shows this.`),
           about.maps.some((m) => m.reformat) ? el("div", { class: "actions" }, el("button", { onclick: () => go(about.maps.findIndex((m) => m.reformat)) }, "See the drives in a better format")) : null));
       }

@@ -3,10 +3,10 @@
 import sys
 from pathlib import Path
 
-from . import chosen, disks, inventory, media, power, space
+from . import chosen, cloudlook, disks, inventory, media, power, several, space
 from .facets import labels, survey
 from .facets.rules import Facets, FacetsError
-from .maps import build, suggest
+from .maps import build, depths, suggest
 
 NO_FACETS = {"facets": []}
 
@@ -31,7 +31,7 @@ def _suggestions(labelled):
     return "\n".join(lines) + "\n"
 
 
-def run(command, folder, facets=None, title=None, note="", invented=False, after=0):
+def run(command, folder, facets=None, title=None, note="", invented=False, after=0, answers=None, kind=None):
     """Runs one command on a work folder. None of them opens a person's files, and they write only in that folder."""
     where = Path(folder)
     path = Path(facets) if facets else where / "facets.json"
@@ -57,7 +57,27 @@ def run(command, folder, facets=None, title=None, note="", invented=False, after
             power.keep(db)
         db.close()
     labelled = labels.label_inventory(where, rules)
-    if command == "selection":
+    if command == "for-cloud":
+        db = inventory.connect(where, write=True)
+        try:
+            roots = {id: name for id, (name, _, _) in several.shown_as(db).items()}
+            if answers is not None:
+                doubtful, back = cloudlook.learn(db, labelled, roots, answers)
+                print("Taken in. Doubtful: %d. Taken back: %d." % (len(doubtful), len(back)))
+                labelled = labels.label_inventory(where, rules)
+            if kind:
+                count = cloudlook.answer(db, labelled, roots, *kind)
+                print("Noted %s for %d folders: %s." % (kind[1], count, cloudlook.KINDS[kind[0]]))
+                labelled = labels.label_inventory(where, rules)
+            count, more = cloudlook.write(labelled, where)
+            if count:
+                print("%d lines with folders are in %s%s. Read their names as it says there, and give the answers to `for-cloud`." % (count, where / cloudlook.LIST, ", and %d more follow" % more if more else ""))
+            else:
+                print("Every folder that would get a copy in a cloud has been looked over. Make the maps again.")
+                print("\n".join(cloudlook.ask(db, labelled, roots, where)))
+        finally:
+            db.close()
+    elif command == "selection":
         text, more = chosen.listing(labelled, after)
         print(text)
         if more:
@@ -65,7 +85,7 @@ def run(command, folder, facets=None, title=None, note="", invented=False, after
     elif command == "survey":
         _write(where / "survey.md", survey.survey(labelled))
     elif command == "check":
-        _write(where / "fit.md", survey.report(labelled) + "\n" + _suggestions(labelled))
+        _write(where / "fit.md", survey.report(labelled) + "\n" + _suggestions(labelled) + "\n" + depths.text(labelled))
         improve = sum(1 for _, better in suggest.advice(labelled) if better)
         if improve:
             print(f"{improve} of the {len(labelled.maps)} maps can be improved: see \"The maps you named\" in fit.md.")
@@ -76,4 +96,7 @@ def run(command, folder, facets=None, title=None, note="", invented=False, after
         print(f"Written: {where / 'maps.html'}")
         if labelled.owned:
             print(power.text(labelled.owned))
+        left = len(cloudlook.waiting(labelled))
+        if left:
+            print("%d folders would get a copy in a cloud or in a place that can become one, and nobody has looked over their names: `for-cloud`. Until then the page says that private papers may be among them." % left)
     return 0

@@ -14,8 +14,10 @@ from . import formats, media, space
 from .formats import LINUX, MAC, WINDOWS
 
 SMALL_BLOCK, SHARED_BLOCK = 4096, 128 * 1024
+ALL, KINDS_OF = (WINDOWS, MAC, LINUX), {WINDOWS: "Windows computers", MAC: "Macs", LINUX: "Linux computers"}
 EXFAT, FAT32, NTFS, APFS, EXTENDED, EXT4 = "exFAT", "FAT32", "NTFS", "APFS", "Mac OS Extended (HFS+)", "ext4"
 SHARE, LEAST = 0.02, 5 * 10**9            # of a drive's room, and bytes: less is not worth the work
+NEARLY = 0.8                              # of the room that a format for fewer computers would win: then the one that all can use comes first
 STICK = 64 * 10**9                        # smaller ones in FAT32 are often meant for a car, a printer or a camera
 
 
@@ -25,9 +27,6 @@ def system_of(path):
     if re.match(r"^([A-Za-z]:|//)", path):
         return WINDOWS
     return MAC if re.match(r"^/(Users|Volumes|System|Library|Applications|private)(/|$)", path) else LINUX if re.match(r"^/(home|mnt|media|run|srv|opt|root|data|var|usr)(/|$)", path) else None
-
-
-OWN = re.compile(r"^(/$|/(Users|home|root|System|Library|Applications)(/|$)|C:)", re.I)      # places on the drive that the computer starts from
 
 
 def _systems(db):
@@ -75,11 +74,11 @@ def _waiting(d, drives, known):
     return {"need": used, "on": some if left <= 0 else [], "short": max(0, left)}
 
 
-def _option(db, d, systems, everyone, kind, link):
+def _option(db, d, systems, everyone, kind, link, best=None):
     """What formatting the drive for these systems would bring, or None when that is nothing."""
     today = d["format"]
     # What can use FAT32 can nearly always use exFAT too, also a television or another person's computer.
-    name, block = (EXFAT, min(SHARED_BLOCK, d["block"])) if today == FAT32 else best_for(systems, kind == media.SPINS)
+    name, block = (EXFAT, min(SHARED_BLOCK, d["block"])) if today == FAT32 else best or best_for(systems, kind == media.SPINS)
     if name == today and block >= d["block"]:
         return None
     lost = _lost(db, d["ids"], block, name) if name != today or block != d["block"] else d["lost"]
@@ -95,10 +94,8 @@ def _option(db, d, systems, everyone, kind, link):
         gains.append("speed")
     if not gains:
         return None
-    writes, reads = formats.KINDS[name][2:4]
-    can = {c: "writes" if s in writes else "reads" if s in reads else "" for c, s in everyone.items() if s}
-    return {"to": name, "then": "%s, in blocks of %s" % (name, block_size(block)), "lost": lost, "room": room if "room" in gains else 0, "short": {"large files": "larger files fit", "writing": "more computers can write", "speed": "writes faster"}.get(gains[0], ""),
-            "gains": _gains(d, name, gains, room, kind, [c for c, s in everyone.items() if s in formats.KINDS[today][3] and s in systems]), "computers": _computers(can)}
+    return {"to": name, "as": "%s with smaller blocks" % name if name == today else name, "for": "every kind of computer" if for_all(name) else formats._list(KINDS_OF[s] for s in formats.KINDS[name][2]), "sorts": gains, "then": "%s, in blocks of %s" % (name, block_size(block)), "lost": lost, "room": room if "room" in gains else 0, "short": {"large files": "larger files fit", "writing": "more computers can write", "speed": "writes faster"}.get(gains[0], ""),
+            "gains": _gains(d, name, gains, room, kind, [c for c, s in everyone.items() if s in formats.KINDS[today][3] and s in systems]), "computers": _computers(name, today, everyone)}
 
 
 def block_size(n):
@@ -127,24 +124,37 @@ def _gains(d, name, gains, room, kind, readers):
     return out
 
 
-def _computers(can):
-    some = [("writes", "%s can read and write it."), ("reads", "%s can only read it."), ("", "%s would need extra software for it.")]
-    return " ".join(text % formats._list(c for c, x in can.items() if x == what) for what, text in some if what in can.values())
+def for_all(name):
+    return name in formats.KINDS and set(ALL) <= set(formats.KINDS[name][2])
+
+
+def _computers(name, today, everyone):
+    """Which of the person's computers can use a format, and then which kinds of computer in general, because drives travel."""
+    if for_all(name):
+        return "Every Mac, Windows and Linux computer can read and write it."
+    writes, reads = formats.KINDS[name][2:4]
+    how = lambda s: "writes" if s in writes else "reads" if s in reads else ""  # noqa: E731
+    mine = {c: how(s) for c, s in everyone.items() if s}
+    others = {KINDS_OF[s]: how(s) for s in ALL if s not in everyone.values()}
+    some = [("writes", "%s can read and write it."), ("reads", "%s can only read it."), ("", "%s can’t read it without extra software.")]
+    out = [text % formats._list(c for c, x in can.items() if x == what) for can in (mine, {c: x for c, x in others.items() if x != "writes"}) for what, text in some if what in can.values()]
+    return " ".join(out + (["Today every kind of computer can use this drive."] if for_all(today) else []))
 
 
 def _room_for(w):
     if not w["need"]:
         return "It is empty, so nothing has to wait elsewhere."
     if w["short"]:
-        return "There is no room for it now: %s are in use on this drive, and the other drives have %s too little." % (amount(w["need"]), amount(w["short"]))
+        some = w["need"] - w["short"]
+        return "%s are in use there, and %s. A drive that isn’t listed was not counted, and may have room." % (amount(w["need"]), "the other drives on these maps have room for only %s of it" % amount(some) if some else "no other drive on these maps has room")
     return "The %s in use there would fit on %s in the meantime%s." % (amount(w["need"]), formats._list(w["on"]), ", spread over them" if len(w["on"]) > 1 else "")
 
 
 def apply(labelled, db):
-    """Puts `better` on each drive that would gain from another format: {now, options, room, unsure}, in sentences. The first option is one that all of the person's computers can use. Call it after speed.apply."""
+    """Puts `better` on each drive that would gain from another format: {now, options, room, unsure}, in sentences. The first option is one that all of the person's computers can use, and any other computer too where that costs little. Call it after speed.apply."""
     known, everyone = media.tiers(db), _systems(db)
     owner = dict(db.execute("SELECT id, computer FROM roots").fetchall())
-    starts = {id for id, path in db.execute("SELECT r.id, COALESCE(j.path, r.path) FROM roots r LEFT JOIN joined j ON j.root_id = r.id") if OWN.match(path)}
+    starts = {id for id, path in db.execute("SELECT r.id, COALESCE(j.path, r.path) FROM roots r LEFT JOIN joined j ON j.root_id = r.id") if media.OWN.match(path)}
     for d in labelled.drives:
         _, kind, link, _ = known[d["ids"][0]]
         own = everyone.get(owner[d["ids"][0]])
@@ -156,6 +166,13 @@ def apply(labelled, db):
         # A format for one computer only is worth telling when it brings clearly more.
         if len(options) == 2 and not (set(options[1]["gains"]) - set(options[0]["gains"]) or options[1]["room"] - options[0]["room"] >= max(LEAST, SHARE * d["total"])):
             options.pop()
+        # A drive on a cable may meet another kind of computer one day, also when none is on the maps.
+        shared = _option(db, d, set(ALL), everyone, kind, link, (EXFAT, SHARED_BLOCK)) if link != media.INSIDE and options and not any(for_all(o["to"]) for o in options) else None
+        if shared:
+            first = for_all(d["format"]) and set(options[0]["sorts"]) <= set(shared["sorts"]) and shared["room"] >= NEARLY * options[0]["room"]
+            options.insert(0 if first else len(options), shared)
+        for o in options:
+            del o["sorts"]
         if options:
             d["better"] = {"now": "%s, in blocks of %s" % (d["format"], block_size(d["block"])), "options": options, "room": _room_for(_waiting(d, labelled.drives, known)),
                            "unsure": "The room is worked out from the sizes of the listed files. %sNothing here was tried on the drive." % ("What isn’t listed was not counted. " if d["other"] else "")}
